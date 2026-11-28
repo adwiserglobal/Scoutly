@@ -66,6 +66,9 @@ export default function FlashPromoGate() {
         setDeadlineAt(null);
         setRemainingSeconds(0);
         setVisible(false);
+        if (next.reason === 'scheduled' && next.startsAt) {
+          setOfferIdentity(next.startsAt);
+        }
         return;
       }
 
@@ -115,6 +118,15 @@ export default function FlashPromoGate() {
   }, [pathname, refresh, user?.uid]);
 
   useEffect(() => {
+    if (promo?.reason !== 'scheduled' || !promo.startsAt || pathname !== HOME_PATH) return;
+    const startsAt = new Date(promo.startsAt).getTime();
+    if (!Number.isFinite(startsAt)) return;
+    const delay = Math.max(0, startsAt - Date.now() + 250);
+    const timer = window.setTimeout(() => { void refresh(); }, delay);
+    return () => window.clearTimeout(timer);
+  }, [promo?.reason, promo?.startsAt, pathname, refresh]);
+
+  useEffect(() => {
     if (!promo?.active || !deadlineAt || pathname !== HOME_PATH) return;
 
     const tick = () => {
@@ -147,6 +159,7 @@ export default function FlashPromoGate() {
   const countdown = useMemo(() => splitCountdown(remainingSeconds), [remainingSeconds]);
   const regularPrice = SCOUTLY_PLANS.pro.monthlyPrice;
   const offerPrice = (promo?.offerPriceCents || 3599) / 100;
+  const isBlackFridayOffer = promo?.offerPriceCents === 1299;
 
   const closePromo = () => {
     if (user && offerIdentity) {
@@ -195,16 +208,18 @@ export default function FlashPromoGate() {
         <div className="relative z-10 px-7 py-7 sm:px-8">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#FF5A12]/25 bg-[#FF5A12]/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#FF7A3D]">
             <Zap className="h-3.5 w-3.5 fill-current" />
-            Scoutly Flash Promo
+            {isBlackFridayOffer ? 'Scoutly Black Friday' : 'Scoutly Flash Promo'}
           </div>
 
           <div className="mt-4 grid gap-5 lg:grid-cols-[1.05fr_0.95fr] lg:items-start">
             <div>
               <h2 className="max-w-[520px] text-[30px] font-semibold leading-[1.04] tracking-[-0.035em] text-white sm:text-[34px]">
-                Você liberou uma oferta única do Pro.
+                {isBlackFridayOffer ? 'Sua oferta de Black Friday está liberada.' : 'Você liberou uma oferta única do Pro.'}
               </h2>
               <p className="mt-3 max-w-[540px] text-sm leading-6 text-stone-400">
-                Seus 5 primeiros créditos acabaram. Por tempo limitado, seu primeiro mês de Scoutly Pro sai por um preço especial.
+                {isBlackFridayOffer
+                  ? 'Seu período de 72 horas de Scoutly Pro terminou. Continue prospectando com o Pro pelo preço especial de Black Friday.'
+                  : 'Seus 5 primeiros créditos acabaram. Por tempo limitado, seu primeiro mês de Scoutly Pro sai por um preço especial.'}
               </p>
 
               <div className="mt-5 grid gap-2 sm:grid-cols-2">
