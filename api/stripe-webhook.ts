@@ -64,14 +64,34 @@ async function alreadyProcessed(eventId: string) {
 
 async function notifyResendSubscriptionPaid(userUid: string, plan: string) {
   const apiKey = String(process.env.RESEND_API_KEY || '').trim();
-  if (!apiKey) throw new Error('RESEND_API_KEY não configurada para sinalizar conversão da campanha.');
+  if (!apiKey) throw new Error('RESEND_API_KEY não configurada para atualizar o status de pagamento.');
   const users = await appDataRequest<Array<{ email?: string | null }>>(
     `app_users?firebase_uid=eq.${dbValue(userUid)}&select=email&limit=1`
   );
   const email = String(users[0]?.email || '').trim();
-  if (!email) throw new Error('E-mail do usuário não encontrado para sinalizar conversão da campanha.');
+  if (!email) throw new Error('E-mail do usuário não encontrado para atualizar o status de pagamento.');
 
-  const response = await fetch('https://api.resend.com/events/send', {
+  const contactResponse = await fetch(
+    `https://api.resend.com/contacts/${encodeURIComponent(email)}`,
+    {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'Scoutly/1.0',
+      },
+      body: JSON.stringify({ properties: { scoutly_paid_status: 'paid' } }),
+      signal: AbortSignal.timeout(10000),
+    }
+  );
+
+  // Contacts outside the marketing audience do not need the suppression property.
+  if (contactResponse.status !== 404 && !contactResponse.ok) {
+    const details = await contactResponse.text().catch(() => '');
+    throw new Error(`Resend contact update HTTP ${contactResponse.status}: ${details.slice(0, 300)}`);
+  }
+
+  const eventResponse = await fetch('https://api.resend.com/events/send', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -84,9 +104,9 @@ async function notifyResendSubscriptionPaid(userUid: string, plan: string) {
     }),
     signal: AbortSignal.timeout(10000),
   });
-  if (!response.ok) {
-    const details = await response.text().catch(() => '');
-    throw new Error(`Resend conversion event HTTP ${response.status}: ${details.slice(0, 300)}`);
+  if (!eventResponse.ok) {
+    const details = await eventResponse.text().catch(() => '');
+    throw new Error(`Resend conversion event HTTP ${eventResponse.status}: ${details.slice(0, 300)}`);
   }
 }
 
