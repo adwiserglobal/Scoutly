@@ -239,7 +239,8 @@ export async function getFlashPromoStatus(userUid: string, workspaceId: string) 
     const metadata = blackFriday.metadata || {};
     const offerPrice = Number(metadata.offer_price_cents) || BLACK_FRIDAY_PRICE_CENTS;
     const durationHours = Number(metadata.duration_hours) || 12;
-    return statusFromStart(blackFriday.created_at, offerPrice, durationHours);
+    const startsAt = String(metadata.offer_starts_at || metadata.trial_ends_at || blackFriday.created_at);
+    return statusFromStart(startsAt, offerPrice, durationHours);
   }
 
   if (!access.isFree || access.isDeveloper) return inactiveStatus('not_free');
