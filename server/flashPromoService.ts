@@ -2,9 +2,11 @@ import { appDataRequest, dbValue } from './appDataService.js';
 import { getCreditStatus } from './entitlementService.js';
 
 const FLASH_PROMO_LEDGER_QUERY = '__scoutly_credit_flash_promo_v1__';
+const BLACK_FRIDAY_LEDGER_QUERY = '__scoutly_black_friday_pro_v1__';
 const FLASH_PROMO_EVENT_TYPE = 'search';
 const FLASH_PROMO_DURATION_MS = 12 * 60 * 60 * 1000;
 const FLASH_PROMO_PRICE_CENTS = 3599;
+const BLACK_FRIDAY_PRICE_CENTS = 1299;
 
 export type FlashPromoStatus = {
   eligible: boolean;
@@ -20,12 +22,15 @@ export type FlashPromoStatus = {
     | 'missed_first_five'
     | 'expired'
     | 'not_free'
-    | 'prior_pro';
+    | 'prior_pro'
+    | 'scheduled';
 };
 
 type SubscriptionRow = {
+  provider?: string | null;
   plan?: string | null;
   status?: string | null;
+  current_period_end?: string | null;
   provider_customer_id?: string | null;
   provider_subscription_id?: string | null;
 };
@@ -79,7 +84,7 @@ async function stripeJson<T>(
 async function getSubscriptionRow(userUid: string): Promise<SubscriptionRow | null> {
   const rows = await appDataRequest<SubscriptionRow[]>(
     `subscriptions?user_uid=eq.${dbValue(userUid)}` +
-      '&select=plan,status,provider_customer_id,provider_subscription_id&limit=1'
+      '&select=provider,plan,status,current_period_end,provider_customer_id,provider_subscription_id&limit=1'
   );
   return rows[0] || null;
 }
@@ -126,11 +131,21 @@ export async function hasPurchasedProBefore(userUid: string) {
 }
 
 async function getFlashLedgerRow(userUid: string) {
-  const rows = await appDataRequest<Array<{ id: string; created_at: string }>>(
+  const rows = await appDataRequest<Array<{ id: string; created_at: string; metadata?: Record<string, unknown> | null }>>(
     `recommendation_events?user_uid=eq.${dbValue(userUid)}` +
       `&event_type=eq.${dbValue(FLASH_PROMO_EVENT_TYPE)}` +
       `&query=eq.${dbValue(FLASH_PROMO_LEDGER_QUERY)}` +
-      '&select=id,created_at&order=created_at.asc,id.asc&limit=1'
+      '&select=id,created_at,metadata&order=created_at.asc,id.asc&limit=1'
+  );
+  return rows[0] || null;
+}
+
+async function getBlackFridayLedgerRow(userUid: string) {
+  const rows = await appDataRequest<Array<{ id: string; created_at: string; metadata?: Record<string, unknown> | null }>>(
+    `recommendation_events?user_uid=eq.${dbValue(userUid)}` +
+      `&event_type=eq.${dbValue(FLASH_PROMO_EVENT_TYPE)}` +
+      `&query=eq.${dbValue(BLACK_FRIDAY_LEDGER_QUERY)}` +
+      '&select=id,created_at,metadata&order=created_at.asc,id.asc&limit=1'
   );
   return rows[0] || null;
 }
@@ -155,43 +170,89 @@ async function createFlashLedgerRow(userUid: string, workspaceId: string) {
   return getFlashLedgerRow(userUid);
 }
 
-function statusFromStart(startsAt: string): FlashPromoStatus {
+function statusFromStart(
+  startsAt: string,
+  offerPriceCents = FLASH_PROMO_PRICE_CENTS,
+  durationHours = 12,
+): FlashPromoStatus {
   const startMs = new Date(startsAt).getTime();
-  const expiresMs = startMs + FLASH_PROMO_DURATION_MS;
+  const safeDurationHours = Number.isFinite(durationHours)
+    ? Math.max(1, Math.min(72, Math.floor(durationHours)))
+    : 12;
+  const expiresMs = startMs + safeDurationHours * 60 * 60 * 1000;
   const now = Date.now();
-  const active = Number.isFinite(startMs) && expiresMs > now;
+  const validStart = Number.isFinite(startMs);
+  const scheduled = validStart && startMs > now;
+  const active = validStart && startMs <= now && expiresMs > now;
 
   return {
-    eligible: active,
+    eligible: scheduled || active,
     active,
     startsAt,
     expiresAt: new Date(expiresMs).toISOString(),
     remainingSeconds: active ? Math.max(0, Math.ceil((expiresMs - now) / 1000)) : 0,
-    offerPriceCents: FLASH_PROMO_PRICE_CENTS,
+    offerPriceCents,
     firstMonthOnly: true,
-    reason: active ? 'active' : 'expired',
+    reason: scheduled ? 'scheduled' : active ? 'active' : 'expired',
   };
 }
 
-function inactiveStatus(reason: FlashPromoStatus['reason']): FlashPromoStatus {
+function inactiveStatus(
+  reason: FlashPromoStatus['reason'],
+  offerPriceCents = FLASH_PROMO_PRICE_CENTS,
+): FlashPromoStatus {
   return {
     eligible: false,
     active: false,
     startsAt: null,
     expiresAt: null,
     remainingSeconds: 0,
-    offerPriceCents: FLASH_PROMO_PRICE_CENTS,
+    offerPriceCents,
     firstMonthOnly: true,
     reason,
   };
 }
 
 export async function getFlashPromoStatus(userUid: string, workspaceId: string) {
-  const access = await getCreditStatus(userUid);
+  const [access, subscription, blackFriday] = await Promise.all([
+    getCreditStatus(userUid),
+    getSubscriptionRow(userUid),
+    getBlackFridayLedgerRow(userUid),
+  ]);
+
+  if (blackFriday?.created_at) {
+    const hasStripeSubscriptionHistory = Boolean(
+      subscription?.provider === 'stripe' && subscription?.provider_subscription_id
+    );
+    const manualProTrialActive = Boolean(
+      subscription?.provider === 'manual' &&
+      String(subscription?.plan || '').toLowerCase() === 'pro' &&
+      String(subscription?.status || '').toLowerCase() === 'active' &&
+      subscription?.current_period_end &&
+      new Date(subscription.current_period_end).getTime() > Date.now()
+    );
+
+    if (hasStripeSubscriptionHistory || access.isDeveloper || (!access.isFree && !manualProTrialActive)) {
+      return inactiveStatus('not_free', BLACK_FRIDAY_PRICE_CENTS);
+    }
+
+    const metadata = blackFriday.metadata || {};
+    const offerPrice = Number(metadata.offer_price_cents) || BLACK_FRIDAY_PRICE_CENTS;
+    const durationHours = Number(metadata.duration_hours) || 12;
+    return statusFromStart(blackFriday.created_at, offerPrice, durationHours);
+  }
+
   if (!access.isFree || access.isDeveloper) return inactiveStatus('not_free');
 
   const existing = await getFlashLedgerRow(userUid);
-  if (existing?.created_at) return statusFromStart(existing.created_at);
+  if (existing?.created_at) {
+    const metadata = existing.metadata || {};
+    return statusFromStart(
+      existing.created_at,
+      Number(metadata.offer_price_cents) || FLASH_PROMO_PRICE_CENTS,
+      Number(metadata.duration_hours) || 12,
+    );
+  }
 
   if (access.monthlyUsed < 5) return inactiveStatus('waiting_for_first_five');
   if (access.monthlyUsed > 5) return inactiveStatus('missed_first_five');
@@ -202,23 +263,30 @@ export async function getFlashPromoStatus(userUid: string, workspaceId: string) 
   if (!created?.created_at) {
     httpError('Não foi possível liberar sua Flash Promo agora.', 409, 'FLASH_PROMO_START_FAILED');
   }
-  return statusFromStart(created.created_at);
+  return statusFromStart(
+    created.created_at,
+    Number(created.metadata?.offer_price_cents) || FLASH_PROMO_PRICE_CENTS,
+    Number(created.metadata?.duration_hours) || 12,
+  );
 }
 
-async function ensureFlashCoupon(normalPrice: any) {
+async function ensureFlashCoupon(normalPrice: any, targetFirstMonthCents: number) {
   const normalAmount = Number(normalPrice?.unit_amount);
   const currency = String(normalPrice?.currency || '').toLowerCase();
 
-  if (!Number.isInteger(normalAmount) || normalAmount <= FLASH_PROMO_PRICE_CENTS) {
+  if (!Number.isInteger(targetFirstMonthCents) || targetFirstMonthCents <= 0) {
+    httpError('Preço promocional inválido.', 409, 'FLASH_PROMO_PRICE_INVALID');
+  }
+  if (!Number.isInteger(normalAmount) || normalAmount <= targetFirstMonthCents) {
     httpError('O preço padrão do Pro não permite aplicar esta promoção.', 409, 'FLASH_PROMO_PRICE_INVALID');
   }
   if (currency !== 'brl') {
     httpError('A Flash Promo exige o preço do Pro em BRL.', 409, 'FLASH_PROMO_CURRENCY_MISMATCH');
   }
 
-  const amountOff = normalAmount - FLASH_PROMO_PRICE_CENTS;
+  const amountOff = normalAmount - targetFirstMonthCents;
   const safeNormalSuffix = String(normalPrice?.id || '').replace(/[^a-zA-Z0-9]/g, '').slice(-14);
-  const couponId = `scoutly_flash_${safeNormalSuffix}_${FLASH_PROMO_PRICE_CENTS}_v2`;
+  const couponId = `scoutly_flash_${safeNormalSuffix}_${targetFirstMonthCents}_v3`;
 
   const existing = await stripeJson<any>(`coupons/${encodeURIComponent(couponId)}`, {}, { allow404: true });
   if (existing?.valid !== false && existing?.id) return existing;
@@ -228,9 +296,10 @@ async function ensureFlashCoupon(normalPrice: any) {
   params.set('duration', 'once');
   params.set('amount_off', String(amountOff));
   params.set('currency', currency);
-  params.set('name', 'Scoutly Flash Promo — Pro primeiro mês');
-  params.set('metadata[scoutly_campaign]', 'flash_promo_v2');
-  params.set('metadata[target_first_month_cents]', String(FLASH_PROMO_PRICE_CENTS));
+  const isBlackFriday = targetFirstMonthCents === BLACK_FRIDAY_PRICE_CENTS;
+  params.set('name', isBlackFriday ? 'Scoutly Black Friday — Pro primeiro mês' : 'Scoutly Flash Promo — Pro primeiro mês');
+  params.set('metadata[scoutly_campaign]', isBlackFriday ? 'black_friday_reactivation' : 'flash_promo_v3');
+  params.set('metadata[target_first_month_cents]', String(targetFirstMonthCents));
   params.set('metadata[base_pro_price]', String(normalPrice?.id || ''));
 
   try {
@@ -274,7 +343,7 @@ export async function createFlashPromoCheckout(options: {
     httpError('O Scoutly Pro precisa estar configurado como plano mensal.', 409, 'PRO_PRICE_INTERVAL_INVALID');
   }
 
-  const coupon = await ensureFlashCoupon(normalPrice);
+  const coupon = await ensureFlashCoupon(normalPrice, promo.offerPriceCents);
   if (!coupon?.id) httpError('Não foi possível preparar o desconto da Flash Promo.', 502, 'FLASH_PROMO_COUPON_FAILED');
 
   const params = new URLSearchParams();
@@ -288,12 +357,14 @@ export async function createFlashPromoCheckout(options: {
   params.set('metadata[firebase_uid]', options.userUid);
   params.set('metadata[plan]', 'pro');
   params.set('metadata[flash_promo]', 'true');
+  params.set('metadata[flash_campaign]', promo.offerPriceCents === BLACK_FRIDAY_PRICE_CENTS ? 'black_friday_reactivation' : 'flash_promo');
   params.set('metadata[flash_promo_expires_at]', promo.expiresAt);
-  params.set('metadata[flash_target_first_month_cents]', String(FLASH_PROMO_PRICE_CENTS));
+  params.set('metadata[flash_target_first_month_cents]', String(promo.offerPriceCents));
   params.set('subscription_data[metadata][firebase_uid]', options.userUid);
   params.set('subscription_data[metadata][plan]', 'pro');
   params.set('subscription_data[metadata][flash_promo]', 'true');
-  params.set('subscription_data[metadata][flash_target_first_month_cents]', String(FLASH_PROMO_PRICE_CENTS));
+  params.set('subscription_data[metadata][flash_campaign]', promo.offerPriceCents === BLACK_FRIDAY_PRICE_CENTS ? 'black_friday_reactivation' : 'flash_promo');
+  params.set('subscription_data[metadata][flash_target_first_month_cents]', String(promo.offerPriceCents));
 
   const customerId = String(subscription?.provider_customer_id || '').trim();
   if (customerId.startsWith('cus_')) params.set('customer', customerId);
@@ -316,6 +387,6 @@ export async function createFlashPromoCheckout(options: {
     id: String(session.id || ''),
     url: String(session.url),
     expiresAt: promo.expiresAt,
-    offerPriceCents: FLASH_PROMO_PRICE_CENTS,
+    offerPriceCents: promo.offerPriceCents,
   };
 }
