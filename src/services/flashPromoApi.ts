@@ -14,7 +14,8 @@ export type FlashPromoStatus = {
     | 'missed_first_five'
     | 'expired'
     | 'not_free'
-    | 'prior_pro';
+    | 'prior_pro'
+    | 'scheduled';
 };
 
 async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}) {

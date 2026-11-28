@@ -9,6 +9,7 @@ import {
 } from './flashPromoService.js';
 
 const FLASH_PROMO_LEDGER_QUERY = '__scoutly_credit_flash_promo_v1__';
+const BLACK_FRIDAY_LEDGER_QUERY = '__scoutly_black_friday_pro_v1__';
 const BUSINESS_UNLOCK_LEDGER_QUERY = '__scoutly_credit_business_unlock__';
 const LEDGER_EVENT_TYPE = 'search';
 const OFFER_PRICE_CENTS = 3599;
@@ -43,6 +44,16 @@ async function existingFlashWindow(userUid: string) {
   return rows[0] || null;
 }
 
+async function existingBlackFridayWindow(userUid: string) {
+  const rows = await appDataRequest<Array<{ id: string; created_at: string }>>(
+    `recommendation_events?user_uid=eq.${dbValue(userUid)}` +
+      `&event_type=eq.${dbValue(LEDGER_EVENT_TYPE)}` +
+      `&query=eq.${dbValue(BLACK_FRIDAY_LEDGER_QUERY)}` +
+      '&select=id,created_at&order=created_at.asc,id.asc&limit=1'
+  );
+  return rows[0] || null;
+}
+
 async function lifetimeBusinessUnlockCount(userUid: string) {
   const rows = await appDataRequest<Array<{ id: string }>>(
     `recommendation_events?user_uid=eq.${dbValue(userUid)}` +
@@ -54,8 +65,11 @@ async function lifetimeBusinessUnlockCount(userUid: string) {
 }
 
 async function prepareFlashWindow(userUid: string, workspaceId: string) {
-  const existing = await existingFlashWindow(userUid);
-  if (existing) return { ready: true as const, reason: null };
+  const [blackFriday, existing] = await Promise.all([
+    existingBlackFridayWindow(userUid),
+    existingFlashWindow(userUid),
+  ]);
+  if (blackFriday || existing) return { ready: true as const, reason: null };
 
   const access = await getCreditStatus(userUid);
   if (!access.isFree || access.isDeveloper) {

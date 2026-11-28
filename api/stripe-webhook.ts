@@ -62,6 +62,54 @@ async function alreadyProcessed(eventId: string) {
   return rows[0]?.status === 'processed';
 }
 
+async function notifyResendSubscriptionPaid(userUid: string, plan: string) {
+  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+  if (!apiKey) throw new Error('RESEND_API_KEY não configurada para atualizar o status de pagamento.');
+  const users = await appDataRequest<Array<{ email?: string | null }>>(
+    `app_users?firebase_uid=eq.${dbValue(userUid)}&select=email&limit=1`
+  );
+  const email = String(users[0]?.email || '').trim();
+  if (!email) throw new Error('E-mail do usuário não encontrado para atualizar o status de pagamento.');
+
+  const contactResponse = await fetch(
+    `https://api.resend.com/contacts/${encodeURIComponent(email)}`,
+    {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'Scoutly/1.0',
+      },
+      body: JSON.stringify({ properties: { scoutly_paid_status: 'paid' } }),
+      signal: AbortSignal.timeout(10000),
+    }
+  );
+
+  // Contacts outside the marketing audience do not need the suppression property.
+  if (contactResponse.status !== 404 && !contactResponse.ok) {
+    const details = await contactResponse.text().catch(() => '');
+    throw new Error(`Resend contact update HTTP ${contactResponse.status}: ${details.slice(0, 300)}`);
+  }
+
+  const eventResponse = await fetch('https://api.resend.com/events/send', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      event: 'scoutly.subscription.paid',
+      email,
+      payload: { user_uid: userUid, plan },
+    }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!eventResponse.ok) {
+    const details = await eventResponse.text().catch(() => '');
+    throw new Error(`Resend conversion event HTTP ${eventResponse.status}: ${details.slice(0, 300)}`);
+  }
+}
+
 async function saveEvent(event: any, data: {
   userUid?: string | null;
   customerId?: string | null;
@@ -131,6 +179,13 @@ export async function POST(request: Request) {
           providerEventId: String(event.id),
         });
         customerId = stripeId(subscription?.customer) || customerId;
+        if (
+          synced?.user_uid &&
+          synced?.plan &&
+          ['active', 'trialing', 'past_due'].includes(String(synced?.status || ''))
+        ) {
+          await notifyResendSubscriptionPaid(String(synced.user_uid), String(synced.plan));
+        }
       }
     } else if (
       event.type === 'customer.subscription.created' ||
