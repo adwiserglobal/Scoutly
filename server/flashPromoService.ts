@@ -173,7 +173,7 @@ async function createFlashLedgerRow(userUid: string, workspaceId: string) {
 function statusFromStart(
   startsAt: string,
   offerPriceCents = FLASH_PROMO_PRICE_CENTS,
-  durationHours = 12,
+  durationHours = FLASH_PROMO_DURATION_MS / (60 * 60 * 1000),
 ): FlashPromoStatus {
   const startMs = new Date(startsAt).getTime();
   const safeDurationHours = Number.isFinite(durationHours)
