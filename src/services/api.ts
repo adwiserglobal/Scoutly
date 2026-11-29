@@ -171,6 +171,9 @@ export interface CreditAccessStatus {
   monthlyRemaining: number | null;
   monthlyLimit: number | null;
   monthlyUsed: number;
+  bonusGranted?: number;
+  bonusUsed?: number;
+  bonusRemaining?: number;
   dailyUsed: number;
   resetsAt: string | null;
   monthlyResetsAt: string | null;
@@ -811,6 +814,20 @@ export async function createCheckoutSession(plan: 'go' | 'pro' | 'agency') {
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.url) throw new Error(data?.error || 'Não foi possível abrir o checkout.');
   return { id: String(data.id || ''), url: String(data.url) };
+}
+
+
+export async function createGoPromoCheckoutSession() {
+  const res = await appDataAction('create-go-promo-checkout');
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.url) throw new Error(data?.error || 'Não foi possível abrir a oferta do Scoutly Go.');
+  return {
+    id: String(data.id || ''),
+    url: String(data.url),
+    offerPriceCents: Number(data.offerPriceCents || 990),
+    bonusCredits: Number(data.bonusCredits || 15),
+    expiresAt: String(data.expiresAt || ''),
+  };
 }
 
 export async function confirmCheckoutSession(sessionId: string) {
