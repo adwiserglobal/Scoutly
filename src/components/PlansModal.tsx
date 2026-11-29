@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Clock3, X } from 'lucide-react';
 import { BillingStatus, formatBRL, SCOUTLY_PLANS } from '../lib/billing';
-import { CreditAccessStatus, createBillingPortalSession, createCheckoutSession } from '../services/api';
+import { CreditAccessStatus, createBillingPortalSession, createCheckoutSession, createGoPromoCheckoutSession } from '../services/api';
 import { getActiveLocale } from '../i18n/language';
 
 interface PlansModalProps {
@@ -85,6 +85,7 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
 
   const isPaid = Boolean(billing.paidPlanId);
   const isActivePaid = isPaid && !billing.isExpired;
+  const isGoPromoActive = !isPaid && Date.now() < Date.parse('2026-12-01T02:59:59.999Z');
 
   const handleSelectPlan = async (plan: PlanId) => {
     if (isRedirecting) return;
@@ -100,7 +101,9 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
         return;
       }
       localStorage.setItem('scoutly_pending_plan', plan);
-      const checkout = await createCheckoutSession(plan);
+      const checkout = plan === 'go' && isGoPromoActive
+        ? await createGoPromoCheckoutSession()
+        : await createCheckoutSession(plan);
       window.location.assign(checkout.url);
     } catch (error: any) {
       setCheckoutError(error?.message || 'Não foi possível abrir a cobrança.');
@@ -111,6 +114,7 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
   const buttonLabel = (plan: PlanId) => {
     if (isActivePaid && billing.paidPlanId === plan) return 'Plano atual';
     if (isRedirecting && selectedPlan === plan) return isPaid ? 'Abrindo portal…' : 'Abrindo checkout…';
+    if (plan === 'go' && isGoPromoActive) return 'Garantir por R$ 9,90';
     return isPaid ? 'Alterar plano' : `Escolher ${SCOUTLY_PLANS[plan].name}`;
   };
 
@@ -171,9 +175,29 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <article className="flex flex-col rounded-[20px] border border-white/[0.08] bg-[#111418] p-4">
-              <div><span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-stone-600">Começar</span><h3 className="mt-0.5 text-lg font-semibold text-white">Go</h3></div>
-              <div className="mt-3"><span className="text-[28px] font-semibold tracking-tight text-white">{formatBRL(SCOUTLY_PLANS.go.monthlyPrice)}</span><span className="ml-1 text-xs text-stone-600">/mês</span></div>
+            <article className={`flex flex-col rounded-[20px] border p-4 ${isGoPromoActive ? 'border-[#FF5A12]/50 bg-[#151311] shadow-[0_20px_60px_rgba(255,90,18,0.10)]' : 'border-white/[0.08] bg-[#111418]'}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div><span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-stone-600">Começar</span><h3 className="mt-0.5 text-lg font-semibold text-white">Go</h3></div>
+                {isGoPromoActive && <span className="rounded-full border border-[#FF5A12]/25 bg-[#FF5A12]/[0.10] px-2 py-1 text-[8px] font-semibold uppercase tracking-wider text-[#FF8A59]">Black Friday</span>}
+              </div>
+              <div className="mt-3">
+                {isGoPromoActive ? (
+                  <>
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="text-[28px] font-semibold tracking-tight text-white">{formatBRL(9.9)}</span>
+                      <span className="text-xs text-stone-600 line-through">{formatBRL(SCOUTLY_PLANS.go.monthlyPrice)}</span>
+                      <span className="text-xs text-stone-500">no primeiro mês</span>
+                    </div>
+                    <p className="mt-0.5 text-[10px] text-stone-500">Depois, {formatBRL(SCOUTLY_PLANS.go.monthlyPrice)}/mês</p>
+                    <div className="mt-3 rounded-xl border border-[#FF5A12]/20 bg-[#FF5A12]/[0.07] px-3 py-2.5">
+                      <p className="text-[11px] font-semibold text-[#FF9A6B]">+15 créditos bônus</p>
+                      <p className="mt-0.5 text-[10px] leading-relaxed text-stone-400">Para desbloquear dados de mais negócios. Oferta até 30/11.</p>
+                    </div>
+                  </>
+                ) : (
+                  <div><span className="text-[28px] font-semibold tracking-tight text-white">{formatBRL(SCOUTLY_PLANS.go.monthlyPrice)}</span><span className="ml-1 text-xs text-stone-600">/mês</span></div>
+                )}
+              </div>
               <div className="mt-3 flex-1 space-y-2">
                 <Feature>80 créditos de prospecção por ciclo mensal</Feature>
                 <Feature>10 conversas com a Scoutly AI por dia</Feature>
