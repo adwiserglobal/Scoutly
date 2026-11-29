@@ -451,6 +451,9 @@ function publicError(error: any, statusCode: number) {
   const safeCodes = new Set([
     'DAILY_CREDIT_LIMIT',
     'MONTHLY_CREDIT_LIMIT',
+    'GO_PROMO_UNAVAILABLE',
+    'GO_PROMO_ALREADY_REDEEMED',
+    'GO_PROMO_PRICE_INVALID',
     'CONTACTS_REQUIRE_PAID_PLAN',
     'AI_REQUIRES_PAID_PLAN',
     'RECOMMENDATIONS_REQUIRE_PAID_PLAN',
