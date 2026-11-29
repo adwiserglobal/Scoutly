@@ -131,7 +131,7 @@ export default function CreditBalancePill() {
   const detail = access.isUnlimited
     ? `Créditos ilimitados${isDeveloper ? ' · Scoutly Developers' : access.plan === 'agency' ? ' · Agency' : ' · Pro'}`
     : access.plan === 'go'
-      ? `${amount} créditos neste mês. Seus créditos resetam a 00:00 UTC`
+      ? `${amount} créditos neste mês${Number(access.bonusRemaining || 0) > 0 ? ` · ${access.bonusRemaining} bônus para desbloquear negócios` : ''}. Seus créditos do ciclo resetam a 00:00 UTC`
       : `${amount} créditos hoje. Seus créditos resetam a 00:00 UTC`;
   const primary = access.isUnlimited ? 'Ilimitados' : `${amount} créditos`;
   const secondary = detail;
