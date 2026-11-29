@@ -17,6 +17,9 @@ export type CreditStatus = {
   monthlyRemaining: number | null;
   monthlyLimit: number | null;
   monthlyUsed: number;
+  bonusGranted?: number;
+  bonusUsed?: number;
+  bonusRemaining?: number;
   dailyUsed: number;
   resetsAt: string | null;
   monthlyResetsAt: string | null;
@@ -37,6 +40,9 @@ export type CreditStatus = {
 const LEDGER_EVENT_TYPE = 'search';
 const BUSINESS_UNLOCK_LEDGER_QUERY = '__scoutly_credit_business_unlock__';
 const AI_CONVERSATION_LEDGER_QUERY = '__scoutly_credit_ai_conversation__';
+const GO_PROMO_BONUS_GRANT_QUERY = '__scoutly_go_black_friday_bonus_grant_v1__';
+const GO_PROMO_BONUS_USE_QUERY = '__scoutly_go_black_friday_bonus_unlock_v1__';
+const GO_PROMO_BONUS_CREDITS = 15;
 
 function httpError(message: string, statusCode: number, code: string): never {
   throw Object.assign(new Error(message), { statusCode, code });
@@ -87,6 +93,57 @@ async function listLedgerEvents(
 async function countLedgerEvents(userUid: string, ledgerQuery: string, start: Date, end: Date) {
   const rows = await listLedgerEvents(userUid, ledgerQuery, start, end, 250);
   return rows.length;
+}
+
+
+async function getGoPromoBonusCounts(userUid: string) {
+  const start = new Date(0);
+  const end = new Date('2100-01-01T00:00:00.000Z');
+  const [grants, used] = await Promise.all([
+    listLedgerEvents(userUid, GO_PROMO_BONUS_GRANT_QUERY, start, end, 5),
+    countLedgerEvents(userUid, GO_PROMO_BONUS_USE_QUERY, start, end),
+  ]);
+  const granted = grants.length > 0 ? GO_PROMO_BONUS_CREDITS : 0;
+  return {
+    granted,
+    used: Math.min(granted, used),
+    remaining: Math.max(0, granted - used),
+    start,
+    end,
+  };
+}
+
+/** Grants the one-time 15-credit Go campaign bonus after Stripe confirms payment. */
+export async function grantGoPromoBonusCredits(userUid: string, checkoutSessionId: string) {
+  const existing = await appDataRequest<Array<{ id: string }>>(
+    `recommendation_events?user_uid=eq.${dbValue(userUid)}` +
+      `&event_type=eq.${dbValue(LEDGER_EVENT_TYPE)}` +
+      `&query=eq.${dbValue(GO_PROMO_BONUS_GRANT_QUERY)}&select=id&limit=1`
+  );
+  if (existing.length) return { granted: false, credits: GO_PROMO_BONUS_CREDITS };
+
+  const workspaces = await appDataRequest<Array<{ id: string }>>(
+    `workspaces?owner_uid=eq.${dbValue(userUid)}&select=id&limit=1`
+  );
+  await appDataRequest('recommendation_events', {
+    method: 'POST',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({
+      user_uid: userUid,
+      workspace_id: workspaces[0]?.id || null,
+      event_type: LEDGER_EVENT_TYPE,
+      business_id: '__scoutly_go_black_friday_bonus_award__',
+      query: GO_PROMO_BONUS_GRANT_QUERY,
+      metadata: {
+        scoutly_ledger: true,
+        kind: 'go_black_friday_bonus_grant',
+        credits: GO_PROMO_BONUS_CREDITS,
+        checkout_session_id: checkoutSessionId,
+        source: 'stripe_checkout_completed',
+      },
+    }),
+  });
+  return { granted: true, credits: GO_PROMO_BONUS_CREDITS };
 }
 
 async function deleteLedgerEvent(userUid: string, eventId: string) {
@@ -245,21 +302,27 @@ async function computeCreditStatus(userUid: string): Promise<CreditStatus> {
 
   if (plan === 'go') {
     const month = billingPeriod || calendarMonth;
-    const [monthlyUsed, aiDailyUsed] = await Promise.all([
+    const [monthlyUsed, aiDailyUsed, bonus] = await Promise.all([
       countLedgerEvents(userUid, BUSINESS_UNLOCK_LEDGER_QUERY, month.start, month.end),
       countLedgerEvents(userUid, AI_CONVERSATION_LEDGER_QUERY, day.start, day.end),
+      getGoPromoBonusCounts(userUid),
     ]);
+    const monthlyBaseRemaining = Math.max(0, 80 - monthlyUsed);
+    const totalRemaining = monthlyBaseRemaining + bonus.remaining;
     return {
       plan,
       isFree: false,
       isUnlimited: false,
       isDeveloper: false,
-      remaining: Math.max(0, 80 - monthlyUsed),
+      remaining: totalRemaining,
       dailyRemaining: null,
       dailyLimit: null,
-      monthlyRemaining: Math.max(0, 80 - monthlyUsed),
-      monthlyLimit: 80,
+      monthlyRemaining: totalRemaining,
+      monthlyLimit: 80 + bonus.granted,
       monthlyUsed,
+      bonusGranted: bonus.granted,
+      bonusUsed: bonus.used,
+      bonusRemaining: bonus.remaining,
       dailyUsed: 0,
       resetsAt: null,
       monthlyResetsAt: month.end.toISOString(),
@@ -325,8 +388,19 @@ export async function hasBusinessUnlockAccess(
       `&created_at=lt.${dbValue(window.end.toISOString())}` +
       '&select=id&limit=1'
   );
+  if (rows.length > 0) return true;
 
-  return rows.length > 0;
+  if (plan === 'go') {
+    const bonusRows = await appDataRequest<Array<{ id: string }>>(
+      `recommendation_events?user_uid=eq.${dbValue(userUid)}` +
+        `&event_type=eq.${dbValue(LEDGER_EVENT_TYPE)}` +
+        `&query=eq.${dbValue(GO_PROMO_BONUS_USE_QUERY)}` +
+        `&business_id=eq.${dbValue(businessId)}&select=id&limit=1`
+    );
+    return bonusRows.length > 0;
+  }
+
+  return false;
 }
 
 export async function consumeBusinessCredit(
@@ -349,18 +423,42 @@ export async function consumeBusinessCredit(
     : utcMonthWindow(now);
 
   if (plan === 'go') {
+    const monthlyUsed = await countLedgerEvents(userUid, BUSINESS_UNLOCK_LEDGER_QUERY, month.start, month.end);
+    if (monthlyUsed < 80) {
+      await reserveLimitedEvent({
+        userUid,
+        workspaceId,
+        ledgerQuery: BUSINESS_UNLOCK_LEDGER_QUERY,
+        businessId,
+        metadata: { plan: 'go', source: 'business_open' },
+        windows: [{
+          start: month.start,
+          end: month.end,
+          limit: 80,
+          code: 'MONTHLY_CREDIT_LIMIT',
+          message: 'Você usou os 80 créditos do seu ciclo atual e os créditos bônus disponíveis.',
+        }],
+      });
+      return getCreditStatus(userUid);
+    }
+
+    const bonus = await getGoPromoBonusCounts(userUid);
+    if (bonus.remaining <= 0) {
+      httpError('Você usou os 80 créditos do ciclo e os 15 créditos bônus disponíveis. Faça upgrade para continuar prospectando.', 402, 'MONTHLY_CREDIT_LIMIT');
+    }
+
     await reserveLimitedEvent({
       userUid,
       workspaceId,
-      ledgerQuery: BUSINESS_UNLOCK_LEDGER_QUERY,
+      ledgerQuery: GO_PROMO_BONUS_USE_QUERY,
       businessId,
-      metadata: { plan: 'go', source: 'business_open' },
+      metadata: { plan: 'go', source: 'go_black_friday_bonus_business_open' },
       windows: [{
-        start: month.start,
-        end: month.end,
-        limit: 80,
+        start: bonus.start,
+        end: bonus.end,
+        limit: bonus.granted,
         code: 'MONTHLY_CREDIT_LIMIT',
-        message: 'Você usou os 80 créditos do seu ciclo atual. Faça upgrade para continuar prospectando.',
+        message: 'Você usou os 15 créditos bônus do Scoutly Go.',
       }],
     });
     return getCreditStatus(userUid);
