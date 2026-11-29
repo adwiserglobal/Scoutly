@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { appDataRequest, dbValue } from '../server/appDataService.js';
+import { grantGoPromoBonusCredits } from '../server/entitlementService.js';
 import {
   normalizePaidPlan,
   retrieveStripeSubscription,
@@ -184,6 +185,13 @@ export async function POST(request: Request) {
           synced?.plan &&
           ['active', 'trialing', 'past_due'].includes(String(synced?.status || ''))
         ) {
+          if (
+            String(object?.metadata?.scoutly_go_promo || '') === 'black_friday_go_990_2026' &&
+            normalizePaidPlan(object?.metadata?.plan) === 'go' &&
+            ['paid', 'no_payment_required'].includes(String(object?.payment_status || ''))
+          ) {
+            await grantGoPromoBonusCredits(String(synced.user_uid), String(object?.id || ''));
+          }
           await notifyResendSubscriptionPaid(String(synced.user_uid), String(synced.plan));
         }
       }
