@@ -125,12 +125,15 @@ export async function grantGoPromoBonusCredits(userUid: string, checkoutSessionI
   const workspaces = await appDataRequest<Array<{ id: string }>>(
     `workspaces?owner_uid=eq.${dbValue(userUid)}&select=id&limit=1`
   );
+  if (!workspaces[0]?.id) {
+    throw new Error('Workspace do usuário não encontrado para registrar os créditos bônus.');
+  }
   await appDataRequest('recommendation_events', {
     method: 'POST',
     headers: { Prefer: 'return=minimal' },
     body: JSON.stringify({
       user_uid: userUid,
-      workspace_id: workspaces[0]?.id || null,
+      workspace_id: workspaces[0].id,
       event_type: LEDGER_EVENT_TYPE,
       business_id: '__scoutly_go_black_friday_bonus_award__',
       query: GO_PROMO_BONUS_GRANT_QUERY,
