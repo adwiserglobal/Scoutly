@@ -291,6 +291,162 @@ async function createStripeCheckout(
   return { id: data.id as string, url: data.url as string };
 }
 
+
+const GO_BLACK_FRIDAY_ENDS_AT = Date.parse('2026-12-01T02:59:59.999Z');
+const GO_BLACK_FRIDAY_COUPON_ID = 'scoutly_go_black_friday_990_202611_v1';
+const GO_BLACK_FRIDAY_BONUS_QUERY = '__scoutly_go_black_friday_bonus_grant_v1__';
+
+async function createGoBlackFridayCheckout(
+  req: VercelRequest,
+  identity: { uid: string; email: string | null }
+) {
+  if (Date.now() >= GO_BLACK_FRIDAY_ENDS_AT) {
+    throw Object.assign(new Error('A oferta do Scoutly Go por R$ 9,90 terminou em 30/11/2026.'), {
+      statusCode: 409, code: 'GO_PROMO_UNAVAILABLE',
+    });
+  }
+
+  const stripeSecret = String(process.env.STRIPE_SECRET_KEY || '').trim();
+  const priceId = String(process.env.STRIPE_PRICE_GO || '').trim();
+  if (!stripeSecret || !priceId.startsWith('price_')) {
+    throw Object.assign(new Error('A oferta do Scoutly Go está temporariamente indisponível.'), { statusCode: 503 });
+  }
+
+  const existingBonus = await appDataRequest<any[]>(
+    `recommendation_events?user_uid=eq.${dbValue(identity.uid)}&event_type=eq.search&query=eq.${dbValue(GO_BLACK_FRIDAY_BONUS_QUERY)}&select=id&limit=1`
+  );
+  if (existingBonus.length) {
+    throw Object.assign(new Error('Esta oferta já foi resgatada nesta conta.'), {
+      statusCode: 409, code: 'GO_PROMO_ALREADY_REDEEMED',
+    });
+  }
+
+  const existingRows = await appDataRequest<any[]>(
+    `subscriptions?user_uid=eq.${dbValue(identity.uid)}&select=provider_customer_id,provider_subscription_id,plan,status&limit=1`
+  );
+  const existing = existingRows[0] || null;
+  if (
+    existing?.provider_subscription_id &&
+    ['active', 'trialing', 'past_due', 'unpaid', 'incomplete', 'paused'].includes(String(existing.status || '')) &&
+    ['go', 'pro', 'agency'].includes(String(existing.plan || ''))
+  ) {
+    throw Object.assign(new Error('Sua conta já possui uma assinatura Stripe existente. Gerencie-a pelo portal de cobrança.'), { statusCode: 409 });
+  }
+
+  const priceResponse = await fetch(`https://api.stripe.com/v1/prices/${encodeURIComponent(priceId)}`, {
+    headers: { Authorization: `Bearer ${stripeSecret}` },
+    signal: AbortSignal.timeout(12000),
+  });
+  const price = await priceResponse.json().catch(() => ({}));
+  const normalAmount = Number(price?.unit_amount);
+  if (
+    !priceResponse.ok ||
+    price?.active === false ||
+    String(price?.currency || '').toLowerCase() !== 'brl' ||
+    price?.recurring?.interval !== 'month' ||
+    !Number.isInteger(normalAmount) ||
+    normalAmount <= 990
+  ) {
+    throw Object.assign(new Error('O preço mensal do Scoutly Go não permite aplicar esta oferta.'), {
+      statusCode: 409, code: 'GO_PROMO_PRICE_INVALID',
+    });
+  }
+
+  const amountOff = normalAmount - 990;
+  const couponUrl = `https://api.stripe.com/v1/coupons/${encodeURIComponent(GO_BLACK_FRIDAY_COUPON_ID)}`;
+  let couponResponse = await fetch(couponUrl, {
+    headers: { Authorization: `Bearer ${stripeSecret}` },
+    signal: AbortSignal.timeout(12000),
+  });
+  let coupon = couponResponse.status === 404 ? null : await couponResponse.json().catch(() => ({}));
+
+  if (!couponResponse.ok && couponResponse.status !== 404) {
+    throw Object.assign(new Error(coupon?.error?.message || 'Não foi possível validar a promoção na Stripe.'), { statusCode: 502 });
+  }
+
+  if (coupon?.id && (
+    coupon.valid === false ||
+    Number(coupon.amount_off) !== amountOff ||
+    String(coupon.currency || '').toLowerCase() !== 'brl' ||
+    coupon.duration !== 'once'
+  )) {
+    throw Object.assign(new Error('A configuração do desconto do Scoutly Go precisa ser revisada na Stripe.'), { statusCode: 409 });
+  }
+
+  if (!coupon?.id) {
+    const couponParams = new URLSearchParams();
+    couponParams.set('id', GO_BLACK_FRIDAY_COUPON_ID);
+    couponParams.set('duration', 'once');
+    couponParams.set('amount_off', String(amountOff));
+    couponParams.set('currency', 'brl');
+    couponParams.set('redeem_by', String(Math.floor(GO_BLACK_FRIDAY_ENDS_AT / 1000)));
+    couponParams.set('name', 'Scoutly Black Friday — Go R$ 9,90 + 15 créditos');
+    couponParams.set('metadata[scoutly_campaign]', 'black_friday_go_990_2026');
+    couponParams.set('metadata[target_first_month_cents]', '990');
+    couponParams.set('metadata[bonus_business_credits]', '15');
+    couponResponse = await fetch('https://api.stripe.com/v1/coupons', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${stripeSecret}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: couponParams.toString(),
+      signal: AbortSignal.timeout(12000),
+    });
+    coupon = await couponResponse.json().catch(() => ({}));
+    if (!couponResponse.ok || !coupon?.id) {
+      throw Object.assign(new Error(coupon?.error?.message || 'Não foi possível preparar o desconto do Scoutly Go.'), { statusCode: 502 });
+    }
+  }
+
+  const origin = getRequestOrigin(req);
+  const params = new URLSearchParams();
+  params.set('mode', 'subscription');
+  params.set('line_items[0][price]', priceId);
+  params.set('line_items[0][quantity]', '1');
+  params.set('discounts[0][coupon]', String(coupon.id));
+  params.set('success_url', `${origin}/dashboard?billing=success&go_offer=1&session_id={CHECKOUT_SESSION_ID}`);
+  params.set('cancel_url', `${origin}/dashboard?billing=cancel&go_offer=1`);
+  params.set('client_reference_id', identity.uid);
+  params.set('metadata[firebase_uid]', identity.uid);
+  params.set('metadata[plan]', 'go');
+  params.set('metadata[scoutly_go_promo]', 'black_friday_go_990_2026');
+  params.set('metadata[go_bonus_credits]', '15');
+  params.set('subscription_data[metadata][firebase_uid]', identity.uid);
+  params.set('subscription_data[metadata][plan]', 'go');
+  params.set('subscription_data[metadata][scoutly_go_promo]', 'black_friday_go_990_2026');
+  params.set('subscription_data[metadata][go_bonus_credits]', '15');
+
+  if (existing?.provider_customer_id) params.set('customer', String(existing.provider_customer_id));
+  else if (identity.email) params.set('customer_email', identity.email);
+
+  const remainingMs = GO_BLACK_FRIDAY_ENDS_AT - Date.now();
+  if (remainingMs >= 30 * 60 * 1000) {
+    params.set('expires_at', String(Math.floor(GO_BLACK_FRIDAY_ENDS_AT / 1000)));
+  }
+
+  const response = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${stripeSecret}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: params.toString(),
+    signal: AbortSignal.timeout(12000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data?.url) {
+    throw Object.assign(new Error(data?.error?.message || `Stripe HTTP ${response.status}`), { statusCode: 502 });
+  }
+  return {
+    id: data.id as string,
+    url: data.url as string,
+    offerPriceCents: 990,
+    bonusCredits: 15,
+    expiresAt: new Date(GO_BLACK_FRIDAY_ENDS_AT).toISOString(),
+  };
+}
+
 function publicError(error: any, statusCode: number) {
   const safeCodes = new Set([
     'DAILY_CREDIT_LIMIT',
@@ -446,6 +602,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (action === 'create-checkout' || action === 'create-billing-portal') await assertCanManageBilling(identity.uid);
+    if (action === 'create-go-promo-checkout') await assertCanManageBilling(identity.uid);
+
+    if (action === 'create-go-promo-checkout') {
+      return res.status(200).json(await createGoBlackFridayCheckout(req, identity));
+    }
 
     if (action === 'create-checkout') {
       const plan = String(req.body?.plan || '').toLowerCase();
