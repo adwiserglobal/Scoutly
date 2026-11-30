@@ -6,7 +6,7 @@ import { buildFacts, fetchImages, generateCopy, styleForCategory } from './demoS
 import { cleanLogo, sanitizeDemoData } from './demoSite/sanitize.js';
 import { layoutFor, renderDemoSite } from '../shared/demoSite/render.js';
 import { selectDemoPrefab } from '../shared/demoSite/prefabs.js';
-import { LAYOUT_IDS, STYLE_IDS, type DemoSiteData, type LayoutId, type StyleId } from '../shared/demoSite/types.js';
+import { STYLE_IDS, type DemoSiteData, type LayoutId, type StyleId } from '../shared/demoSite/types.js';
 
 type Plan = 'free' | 'go' | 'pro' | 'agency';
 const MONTHLY_LIMIT: Record<Plan, number> = { free: 1, go: 10, pro: 40, agency: 150 };
