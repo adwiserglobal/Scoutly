@@ -257,7 +257,8 @@ export default function DemoSiteCard({ business, phone }: DemoSiteCardProps) {
           </div>
 
           <div>
-            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#a4aab4]">Estrutura do layout</p>
+            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#a4aab4]">Modelo visual</p>
+            <p className="mb-2 text-[10px] leading-relaxed text-[#858d99]">A Scoutly recomenda uma composição para o segmento da empresa. Cada modelo muda a estrutura da página, não apenas as cores.</p>
             <div className="flex flex-wrap gap-1.5">
               {LAYOUTS.map((item) => (
                 <button
