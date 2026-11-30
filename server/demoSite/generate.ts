@@ -14,9 +14,9 @@ const STYLE_GUIDE: Record<StyleId, string> = {
 };
 
 const STYLE_KEYWORDS: Array<[StyleId, RegExp]> = [
-  ['warm', /restaurante|padaria|caf[eé]|lanchonete|pizza|bar\b|hotel|pousada|doceria|confeitaria|sorvet|churrasc|hamb[uú]rguer|gastronom|bistr/i],
+  ['warm', /restaurante|padaria|caf[eé]|lanchonete|pizza|bar\\b|hotel|pousada|doceria|confeitaria|sorvet|churrasc|hamb[uú]rguer|gastronom|bistr|restaurant|bakery|coffee|cafe|hotel|inn/i],
   ['bold', /oficina|mec[aâ]nic|auto|carro|moto|funilaria|pneu|academia|crossfit|construção|constru[cç]|serralheria|vidra[cç]|marcenaria|lava[- ]?r[aá]pido|despachante|mechanic|automotive|auto repair|car repair|garage|plumb|electrician/i],
-  ['elegant', /sal[aã]o|beleza|est[eé]tica|barbearia|cabeleireiro|manicure|spa\b|advog|joalheria|moda|boutique|noiva|maquiagem|tatuagem/i],
+  ['elegant', /sal[aã]o|beleza|est[eé]tica|barbearia|cabeleireiro|manicure|spa\\b|advog|joalheria|moda|boutique|noiva|maquiagem|tatuagem|beauty|salon|hair|barber|nail|jewelry|fashion|tattoo/i],
   ['fresh', /pet|veterin|flor|nutri|pilates|yoga|ioga|escola infantil|creche|mercado|hortifruti|orgânic|natural|farm[aá]cia|bem-estar|veterinary|florist|garden|wellness|fitness|gym/i],
   ['noir', /tecnologia|software|inform[aá]tica|contab|imobili|consultoria|escrit[oó]rio|seguros|ag[eê]ncia|engenharia|arquitet|despach|real estate|realtor|law firm|lawyer|attorney|accountant|insurance|consulting|agency|architecture/i],
   ['clean', /cl[ií]nica|dent|odont|m[eé]dic|consult[oó]rio|psic|fisio|escola|curso|laborat|ótica|otica|hospital|clinic|dentist|medical|health|doctor|pharmacy/i],
