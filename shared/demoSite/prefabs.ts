@@ -39,7 +39,7 @@ export const DEMO_PREFAB_FAMILIES: readonly DemoPrefabFamily[] = [
   {
     id: 'hospitality',
     label: 'Gastronomia e hospedagem',
-    pattern: /restaurante|padaria|caf[eé]|lanchonete|pizza|hamb[uú]rguer|bar\b|hotel|pousada|doceria|confeitaria|sorvet|churrasc|gastronom|bistr[oô]|buffet/i,
+    pattern: /restaurante|padaria|caf[eé]|lanchonete|pizza|hamb[uú]rguer|bar\\b|hotel|pousada|doceria|confeitaria|sorvet|churrasc|gastronom|bistr[oô]|buffet|restaurant|bakery|coffee|cafe|burger|motel|inn|cater/i,
     layouts: ['hospitality', 'immersive', 'magazine'],
   },
   {
@@ -51,7 +51,7 @@ export const DEMO_PREFAB_FAMILIES: readonly DemoPrefabFamily[] = [
   {
     id: 'atelier',
     label: 'Beleza, moda e serviços autorais',
-    pattern: /sal[aã]o|beleza|est[eé]tica|barbearia|cabeleireiro|manicure|spa\b|joalheria|moda|boutique|noiva|maquiagem|tatuagem|studio|est[uú]dio/i,
+    pattern: /sal[aã]o|beleza|est[eé]tica|barbearia|cabeleireiro|manicure|spa\\b|joalheria|moda|boutique|noiva|maquiagem|tatuagem|studio|est[uú]dio|beauty|salon|hair|barber|nail|jewelry|fashion|bridal|makeup|tattoo/i,
     layouts: ['atelier', 'magazine', 'editorial'],
   },
   {
