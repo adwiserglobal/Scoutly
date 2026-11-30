@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy, Eye, Globe, ImagePlus, Loader2, Pencil, RefreshCw, Sparkles, Trash2, ExternalLink } from 'lucide-react';
 import type { Business } from '../types';
 import { prepareLogo } from './demo/imageTools';
+import { DEMO_LAYOUT_OPTIONS } from '../../shared/demoSite/prefabs';
 import {
   createDemoSite, deleteDemoSite, getDemoSite, setDemoLogo, setDemoSiteStyle,
   type DemoLayoutId, type DemoSiteState, type DemoStyleId,
@@ -18,14 +19,7 @@ const STYLES: Array<{ id: DemoStyleId; label: string; swatch: string }> = [
   { id: 'noir', label: 'Noturno', swatch: 'linear-gradient(135deg,#0a0f1f 50%,#6d8dff 50%)' },
 ];
 
-const LAYOUTS: Array<{ id: DemoLayoutId; label: string }> = [
-  { id: 'classic', label: 'Clássico' },
-  { id: 'editorial', label: 'Editorial' },
-  { id: 'immersive', label: 'Imersivo' },
-  { id: 'centered', label: 'Centrado' },
-  { id: 'magazine', label: 'Revista' },
-  { id: 'bento', label: 'Bento' },
-];
+const LAYOUTS = DEMO_LAYOUT_OPTIONS;
 
 const STEPS = [
   'Lendo os dados da empresa…',
@@ -272,6 +266,7 @@ export default function DemoSiteCard({ business, phone }: DemoSiteCardProps) {
                   onClick={() => changeLook({ layout: item.id })}
                   disabled={busy !== null}
                   aria-pressed={site.layout === item.id}
+                  title={item.description}
                   className={`inline-flex h-8 items-center rounded-lg border px-2.5 text-[11px] font-medium transition disabled:opacity-60 ${site.layout === item.id ? 'border-[#ff7a45] bg-[#ff5a12]/15 text-white' : 'border-white/[0.1] text-[#c4c9d1] hover:border-white/25'}`}
                 >
                   {item.label}
