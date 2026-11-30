@@ -5,6 +5,7 @@ import { getUserProfile } from './userProfileService.js';
 import { buildFacts, fetchImages, generateCopy, styleForCategory } from './demoSite/generate.js';
 import { cleanLogo, sanitizeDemoData } from './demoSite/sanitize.js';
 import { layoutFor, renderDemoSite } from '../shared/demoSite/render.js';
+import { selectDemoPrefab } from '../shared/demoSite/prefabs.js';
 import { LAYOUT_IDS, STYLE_IDS, type DemoSiteData, type LayoutId, type StyleId } from '../shared/demoSite/types.js';
 
 type Plan = 'free' | 'go' | 'pro' | 'agency';
@@ -180,12 +181,11 @@ export async function createOrRegenerateDemoSite(userUid: string, input: any) {
 
   const variation = existing ? Math.min(9, Number(input?.variation || 1)) : 0;
   const requestedStyle = (STYLE_IDS as readonly string[]).includes(input?.style) ? input.style as StyleId : null;
-  const copy = await generateCopy(facts, brand, { variation, style: requestedStyle });
-  // A new version also changes the page structure, not just the words.
-  if (existing) {
-    const current = layoutFor(existing.data);
-    copy.layout = LAYOUT_IDS[(LAYOUT_IDS.indexOf(current) + 1) % LAYOUT_IDS.length];
-  }
+  const prefab = selectDemoPrefab(facts.category, facts.name, variation, existing ? layoutFor(existing.data) : undefined);
+  const style = requestedStyle || existing?.style || styleForCategory(facts.category, facts.name);
+  const copy = await generateCopy(facts, brand, { variation, style });
+  // Segment-specific prefabs change composition without adding another AI request.
+  copy.layout = prefab.layout;
   const images = await fetchImages(copy, facts, variation);
   const data: DemoSiteData = { business: facts, copy, images, brand, generatedAt: new Date().toISOString(), logo: existing?.draft?.logo ?? existing?.data?.logo ?? null };
 
