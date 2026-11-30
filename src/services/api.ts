@@ -855,7 +855,7 @@ export async function refreshSubscriptionFromStripe() {
 // Demo websites ("Site em 1 clique")
 // ---------------------------------------------------------------------------
 export type DemoStyleId = 'clean' | 'warm' | 'bold' | 'elegant' | 'fresh' | 'noir';
-export type DemoLayoutId = 'classic' | 'editorial' | 'immersive' | 'centered' | 'magazine' | 'bento';
+export type DemoLayoutId = 'classic' | 'editorial' | 'immersive' | 'centered' | 'magazine' | 'bento' | 'clinic' | 'hospitality' | 'garage' | 'atelier' | 'nature' | 'property' | 'local';
 
 export interface DemoSiteSummary {
   slug: string;

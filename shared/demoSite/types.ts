@@ -1,7 +1,7 @@
 export const STYLE_IDS = ['clean', 'warm', 'bold', 'elegant', 'fresh', 'noir'] as const;
 export type StyleId = (typeof STYLE_IDS)[number];
 
-export const LAYOUT_IDS = ['classic', 'editorial', 'immersive', 'centered', 'magazine', 'bento'] as const;
+export const LAYOUT_IDS = ['classic', 'editorial', 'immersive', 'centered', 'magazine', 'bento', 'clinic', 'hospitality', 'garage', 'atelier', 'nature', 'property', 'local'] as const;
 export type LayoutId = (typeof LAYOUT_IDS)[number];
 
 export const ICON_IDS = [

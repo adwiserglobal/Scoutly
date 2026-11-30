@@ -335,6 +335,33 @@ header.cen .btn{display:none}
 .promo p{font-family:var(--hf);font-size:clamp(1.3rem,3vw,2rem);font-weight:${theme.headingWeight};line-height:1.2;max-width:34ch}
 .promo .btn{background:var(--on);color:var(--accent);box-shadow:none}
 body.ed section[id]{cursor:pointer}body.ed section[id]:hover{outline:2px dashed rgba(var(--accent-rgb),.7);outline-offset:-3px}
+
+/* Segment-specific prefab art direction. The same content system gets a distinct visual rhythm per business type. */
+body[data-prefab="clinic"] .hero .frame::before{background:#2b7c91;opacity:.11}
+body[data-prefab="clinic"] .card{border-radius:22px;box-shadow:0 14px 44px -32px rgba(22,76,92,.28)}
+body[data-prefab="clinic"] .hl div{background:color-mix(in srgb,var(--surface) 78%,#d8edf0)}
+body[data-prefab="hospitality"] .hero.full{min-height:min(92vh,820px)}
+body[data-prefab="hospitality"] .hero.full::before{background:linear-gradient(180deg,rgba(12,10,8,.10),rgba(12,10,8,.42) 42%,rgba(12,10,8,.88))}
+body[data-prefab="hospitality"] .hero.full h1{max-width:12ch;font-size:clamp(3rem,8vw,6.8rem)}
+body[data-prefab="hospitality"] .card{border:0;box-shadow:0 18px 50px -38px rgba(42,23,10,.35)}
+body[data-prefab="garage"] .hero .tile{border-radius:10px}
+body[data-prefab="garage"] .rows li{grid-template-columns:56px 1fr;gap:8px 18px;padding:30px 4px}
+body[data-prefab="garage"] .rows .n{font-size:1.45rem}
+body[data-prefab="garage"] .card{border-radius:10px}
+body[data-prefab="atelier"] h1,body[data-prefab="atelier"] h2{letter-spacing:-.045em}
+body[data-prefab="atelier"] .ed-media img,body[data-prefab="atelier"] .ed-media .art{aspect-ratio:2/1;border-radius:2px}
+body[data-prefab="atelier"] .gallery img{border-radius:2px}
+body[data-prefab="atelier"] .card{border-radius:3px;background:transparent}
+body[data-prefab="nature"] .card,body[data-prefab="nature"] .contact .card{border-radius:28px}
+body[data-prefab="nature"] .frame img,body[data-prefab="nature"] .frame .art{border-radius:46% 46% var(--r) var(--r)}
+body[data-prefab="nature"] .hl div{border-radius:22px}
+body[data-prefab="property"] .stack-media img,body[data-prefab="property"] .stack-media .art{aspect-ratio:21/7}
+body[data-prefab="property"] .stack-text{padding-top:clamp(52px,8vw,92px)}
+body[data-prefab="property"] .rows li{padding-block:30px}
+body[data-prefab="property"] .cta-split{border-radius:4px}
+body[data-prefab="local"] .hero .frame img,body[data-prefab="local"] .hero .frame .art{aspect-ratio:5/4}
+body[data-prefab="local"] .card{box-shadow:0 12px 34px -28px rgba(0,0,0,.24)}
+body[data-prefab="local"] .cta-split{border-radius:18px}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 `;
 }
@@ -409,6 +436,13 @@ const LAYOUTS: Record<LayoutId, Parts> = {
   centered: { hero: 'center', services: 'icons', about: 'sideR', process: 'timeline', faq: 'two', cta: 'band', header: 'bar', galleryAfter: 'about' },
   magazine: { hero: 'stack', services: 'rows', about: 'sticky', process: 'cols', faq: 'one', cta: 'split', header: 'center', galleryAfter: 'services' },
   bento: { hero: 'tiles', services: 'bento', about: 'side', process: 'rail', faq: 'two', cta: 'band', header: 'bar', galleryAfter: 'about' },
+  clinic: { hero: 'split', services: 'cards', about: 'side', process: 'cols', faq: 'two', cta: 'split', header: 'bar', galleryAfter: 'services' },
+  hospitality: { hero: 'full', services: 'bento', about: 'wide', process: 'cols', faq: 'two', cta: 'band', header: 'center', galleryAfter: 'services' },
+  garage: { hero: 'tiles', services: 'rows', about: 'sideR', process: 'rail', faq: 'one', cta: 'split', header: 'bar', galleryAfter: 'services' },
+  atelier: { hero: 'editorial', services: 'icons', about: 'sticky', process: 'timeline', faq: 'one', cta: 'plain', header: 'center', galleryAfter: 'about' },
+  nature: { hero: 'center', services: 'cards', about: 'side', process: 'cols', faq: 'two', cta: 'band', header: 'bar', galleryAfter: 'about' },
+  property: { hero: 'stack', services: 'rows', about: 'wide', process: 'timeline', faq: 'two', cta: 'split', header: 'center', galleryAfter: 'services' },
+  local: { hero: 'split', services: 'cards', about: 'sideR', process: 'cols', faq: 'one', cta: 'split', header: 'bar', galleryAfter: 'about' },
 };
 
 export function defaultSections(data: DemoSiteData): SectionRef[] {
@@ -620,7 +654,7 @@ export function renderDemoSite(data: DemoSiteData, style: StyleId, options: { pr
 <meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="${theme.bg}">
 <meta property="og:title" content="${esc(b.name)} — proposta de site"><meta property="og:description" content="${esc(copy.subheadline.slice(0, 155))}">${images.hero ? `<meta property="og:image" content="${esc(images.hero.src)}${images.hero.src.includes('?') ? '&' : '?'}auto=format&fit=crop&q=72&w=1200">` : ''}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>${images.hero ? '<link rel="preconnect" href="https://images.unsplash.com">' : ''}
-<link rel="stylesheet" href="${fontHref}"><style>${css(theme, accent)}</style></head><body${options.editor ? ' class="ed"' : ''}>
+<link rel="stylesheet" href="${fontHref}"><style>${css(theme, accent)}</style></head><body${options.editor ? ' class="ed"' : ''} data-prefab="${layoutId}">
 ${demoBar}
 <header class="top${L.header === 'center' ? ' cen' : ''}"><div class="wrap"><a class="brand" href="#topo">${logoHtml}</a>
 <nav class="links" aria-label="Principal">${navItems}</nav>

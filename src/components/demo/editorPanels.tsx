@@ -30,7 +30,19 @@ const STYLE_LABEL: Record<StyleId, { label: string; swatch: string }> = {
 };
 
 const LAYOUT_LABEL: Record<LayoutId, string> = {
-  classic: 'Clássico', editorial: 'Editorial', immersive: 'Imersivo', centered: 'Centrado', magazine: 'Revista', bento: 'Bento',
+  classic: 'Clássico',
+  editorial: 'Editorial',
+  immersive: 'Imersivo',
+  centered: 'Centrado',
+  magazine: 'Revista',
+  bento: 'Bento',
+  clinic: 'Clínica',
+  hospitality: 'Gastronomia',
+  garage: 'Automotivo',
+  atelier: 'Ateliê',
+  nature: 'Natural',
+  property: 'Imobiliário',
+  local: 'Negócio local',
 };
 
 const ICON_LABEL: Record<IconId, string> = {
