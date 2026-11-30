@@ -33,7 +33,7 @@ export const DEMO_PREFAB_FAMILIES: readonly DemoPrefabFamily[] = [
   {
     id: 'health',
     label: 'Saúde e clínicas',
-    pattern: /cl[ií]nic|dent|odont|m[eé]dic|sa[uú]de|laborat|fisioter|psic[oó]|terap|nutri|oftal|dermat|hospital|consult[oó]rio|farm[aá]cia/i,
+    pattern: /cl[ií]nic|dent|odont|m[eé]dic|sa[uú]de|laborat|fisioter|psic[oó]|terap|nutri|oftal|dermat|hospital|consult[oó]rio|farm[aá]cia|medical|health|doctor|physician|dentist|pharmacy|optomet|chiropract/i,
     layouts: ['clinic', 'editorial', 'centered'],
   },
   {
@@ -45,7 +45,7 @@ export const DEMO_PREFAB_FAMILIES: readonly DemoPrefabFamily[] = [
   {
     id: 'automotive',
     label: 'Automotivo e serviços técnicos',
-    pattern: /oficina|mec[aâ]nic|autope[cç]a|automot|carro|moto|funilaria|pneu|lava[- ]?r[aá]pido|concession[aá]ria|serralheria|marcenaria|vidra[cç]aria|constru[cç][aã]o/i,
+    pattern: /oficina|mec[aâ]nic|autope[cç]a|automot|carro|moto|funilaria|pneu|lava[- ]?r[aá]pido|concession[aá]ria|serralheria|marcenaria|vidra[cç]aria|constru[cç][aã]o|mechanic|auto repair|car repair|automotive|tire|body shop|garage|plumb|electrician|contractor/i,
     layouts: ['garage', 'bento', 'classic'],
   },
   {
@@ -57,13 +57,13 @@ export const DEMO_PREFAB_FAMILIES: readonly DemoPrefabFamily[] = [
   {
     id: 'nature',
     label: 'Pet, bem-estar e natureza',
-    pattern: /pet|veterin|flor|floricultura|jardin|nutri|pilates|crossfit|academia|yoga|ioga|creche|hortifruti|org[aâ]nic|natural|bem[- ]estar/i,
+    pattern: /pet|veterin|flor|floricultura|jardin|nutri|pilates|crossfit|academia|yoga|ioga|creche|hortifruti|org[aâ]nic|natural|bem[- ]estar|veterinary|vet clinic|florist|garden|wellness|fitness|gym|yoga|organic|health food/i,
     layouts: ['nature', 'centered', 'immersive'],
   },
   {
     id: 'property',
     label: 'Imóveis e serviços profissionais',
-    pattern: /imobili|corretor|arquitet|engenharia|advog|contab|seguro|consultoria|ag[eê]ncia|despach|financeir|construtora/i,
+    pattern: /imobili|corretor|arquitet|engenharia|advog|contab|seguro|consultoria|ag[eê]ncia|despach|financeir|construtora|real estate|realtor|architecture|engineering|law firm|lawyer|attorney|accountant|insurance|consulting|agency|financial/i,
     layouts: ['property', 'editorial', 'clinic'],
   },
   {
