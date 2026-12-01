@@ -5,12 +5,14 @@ import { getDuckDB, queryPlacesInBBox } from './server/overtureService';
 import { enrichBusinessWebsite } from './server/enrichService';
 import { handleAIChat, generateContextualSuggestions } from './server/aiService';
 import { analyzePageSpeed } from './server/pagespeedService';
+import { identityPassHandler } from './server/identityPassService';
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
 
   app.use(express.json());
+  app.post('/api/identity-pass', (req, res) => void identityPassHandler(req as any, res as any));
 
   // Proxy Firebase Authentication handler for custom domain and local testing
   app.all('/__/auth/*', async (req, res) => {
