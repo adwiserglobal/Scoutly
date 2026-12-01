@@ -8,6 +8,7 @@ import { useUserProfile } from '../hooks/useUserProfile';
 import OutreachProfileSection from './settings/OutreachProfileSection';
 import BrandSection from './settings/BrandSection';
 import NotificationsSection from './settings/NotificationsSection';
+import IdentityPassSection from './settings/IdentityPassSection';
 import { getActiveLocale } from '../i18n/language';
 import { useLanguage } from '../i18n';
 
@@ -206,6 +207,8 @@ function SettingsView({ billing, onOpenPlans }: SettingsViewProps) {
               </button>
             </div>
           </section>
+
+          <IdentityPassSection />
 
           <OutreachProfileSection
             profile={commercialProfile?.outreach ?? null}
