@@ -42,7 +42,7 @@ export default function IdentityPassSection() {
   }, [refresh]);
 
   const addPasskey = async () => {
-    if (busy || !supported) return;
+    if (busy || !supported || credentials.length > 0) return;
     setBusy(true);
     setError('');
     setMessage('');
@@ -117,11 +117,11 @@ export default function IdentityPassSection() {
             <button
               type="button"
               onClick={addPasskey}
-              disabled={busy || loading}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#FF5A12] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#ff6a27] disabled:cursor-wait disabled:opacity-55"
+              disabled={busy || loading || credentials.length > 0}
+              className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-55 ${credentials.length > 0 ? 'border border-emerald-400/20 bg-emerald-500/[0.08] text-emerald-300' : 'bg-[#FF5A12] text-white hover:bg-[#ff6a27]'}`}
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Fingerprint className="h-4 w-4" />}
-              Ativar neste dispositivo
+              {credentials.length > 0 ? 'Identity Pass ativado' : 'Ativar neste dispositivo'}
             </button>
           </div>
 
