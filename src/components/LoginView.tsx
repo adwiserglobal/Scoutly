@@ -390,7 +390,7 @@ export default function LoginView() {
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#ffb18c]/45 border-t-[#ffb18c]" aria-label="Loading" />
                   ) : (
                     <img
-                      src="/identity-pass-logo.png"
+                      src="/identity-pass-logo.webp"
                       alt=""
                       aria-hidden="true"
                       draggable={false}
