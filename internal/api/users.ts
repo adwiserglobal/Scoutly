@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { appDataRequest, dbValue } from '../server/appData.js';
 import { requireInternalStaff } from '../server/staffAuth.js';
+import { getDeveloperPlanByEmail } from '../../server/subscriptionAccessService.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
@@ -38,7 +39,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         'app_users?select=firebase_uid,email,display_name,photo_url,created_at,last_seen_at&order=last_seen_at.desc.nullslast&limit=300'
       ),
       appDataRequest<any[]>(
-        'subscriptions?select=user_uid,plan,status,current_period_end&limit=1000'
+        'subscriptions?select=user_uid,plan,status,current_period_end,provider,provider_subscription_id&limit=1000'
       ),
     ]);
 
@@ -54,10 +55,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ).slice(0, 50)
       : rows.slice(0, 100);
 
-    const users = filtered.map((user) => ({
-      ...user,
-      subscription: subscriptionByUser.get(user.firebase_uid) || null,
-    }));
+    const users = filtered.map((user) => {
+      const subscription = subscriptionByUser.get(user.firebase_uid) || null;
+      const developerPlan = getDeveloperPlanByEmail(user.email);
+      const origin = developerPlan
+        ? 'developer'
+        : subscription?.provider === 'manual'
+          ? 'manual'
+          : subscription?.provider === 'stripe' && subscription?.provider_subscription_id
+            ? 'stripe'
+            : 'none';
+
+      return {
+        ...user,
+        subscription: subscription
+          ? { ...subscription, origin }
+          : developerPlan
+            ? { plan: developerPlan, status: 'active', origin: 'developer' }
+            : null,
+      };
+    });
 
     return res.status(200).json({ users });
   } catch (error: any) {
