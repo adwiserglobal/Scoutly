@@ -70,10 +70,6 @@
       "dest": "/api/pagespeed.ts"
     },
     {
-      "src": "/api/fsq-test",
-      "dest": "/api/fsq-test.ts"
-    },
-    {
       "src": "/api/cron-alerts",
       "dest": "/api/leads.ts?__scoutly_handler=alerts-cron"
     },
