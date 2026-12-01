@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import duckdb from 'duckdb';
 import { queryBrazilPlaces, hasBrazilPlacesDatabase } from '../server/brazilPlacesService.js';
 import { queryOvertureViaApi } from '../server/overtureHttpService.js';
 import { queryOsmPlacesInBBox } from '../server/osmPlacesService.js';
@@ -43,10 +44,126 @@ function safeResult(result: any, source?: string) {
   };
 }
 
+
+async function handleFoursquareReadOnlyTest(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+
+  const expectedKey = process.env.FSQ_TEST_RUNNER_KEY;
+  const suppliedKey = typeof req.query.key === 'string' ? req.query.key : '';
+  if (!expectedKey || suppliedKey !== expectedKey) {
+    return res.status(404).json({ ok: false, error: 'Not found' });
+  }
+
+  const fsqToken = process.env.FSQ_OS_PLACES_TOKEN?.trim();
+  if (!fsqToken) {
+    return res.status(400).json({ ok: false, error: 'FSQ_OS_PLACES_TOKEN não está configurado ou está vazio.' });
+  }
+
+  const bbox = { west: -47.20, south: -24.20, east: -45.65, north: -23.15 };
+  const db = new duckdb.Database(':memory:');
+  const run = (sql: string) => new Promise<void>((resolve, reject) => {
+    db.run(sql, (error) => error ? reject(error) : resolve());
+  });
+  const all = (sql: string) => new Promise<any[]>((resolve, reject) => {
+    db.all(sql, (error, rows) => error ? reject(error) : resolve(rows || []));
+  });
+
+  try {
+    await run("SET home_directory='/tmp';");
+    await run("SET extension_directory='/tmp/duckdb_extensions';");
+    await run('INSTALL httpfs; LOAD httpfs;');
+    await run('INSTALL iceberg; LOAD iceberg;');
+    await run(`CREATE SECRET fsq_portal (TYPE iceberg, TOKEN '${fsqToken.replace(/'/g, "''")}');`);
+    await run(`
+      ATTACH 'places' AS places (
+        TYPE iceberg,
+        SECRET fsq_portal,
+        ENDPOINT 'https://catalog.h3-hub.foursquare.com/iceberg',
+        READ_ONLY
+      );
+    `);
+
+    const where = `
+      country = 'BR'
+      AND latitude BETWEEN ${bbox.south} AND ${bbox.north}
+      AND longitude BETWEEN ${bbox.west} AND ${bbox.east}
+      AND date_closed IS NULL
+      AND name IS NOT NULL
+      AND TRIM(name) <> ''
+    `;
+
+    const statsRows = await all(`
+      SELECT COUNT(*) AS total,
+        COUNT(tel) AS with_phone,
+        COUNT(website) AS with_website,
+        COUNT(email) AS with_email,
+        COUNT(facebook_id) + COUNT(instagram) + COUNT(twitter) AS social_fields
+      FROM places.datasets.places_os
+      WHERE ${where};
+    `);
+    const stats = statsRows[0] || {};
+    const total = Number(stats.total || 0);
+
+    const sample = await all(`
+      SELECT fsq_place_id, name, locality, region, fsq_category_labels,
+        latitude, longitude, tel, website, email
+      FROM places.datasets.places_os
+      WHERE ${where}
+      LIMIT 12;
+    `);
+
+    return res.status(200).json({
+      ok: true,
+      readOnly: true,
+      source: 'Foursquare OS Places',
+      region: 'Grande São Paulo (piloto)',
+      bbox,
+      stats: {
+        total,
+        withPhone: Number(stats.with_phone || 0),
+        withWebsite: Number(stats.with_website || 0),
+        withEmail: Number(stats.with_email || 0),
+        socialFields: Number(stats.social_fields || 0),
+        phoneCoveragePct: total ? Number((100 * Number(stats.with_phone || 0) / total).toFixed(1)) : 0,
+        websiteCoveragePct: total ? Number((100 * Number(stats.with_website || 0) / total).toFixed(1)) : 0,
+        emailCoveragePct: total ? Number((100 * Number(stats.with_email || 0) / total).toFixed(1)) : 0
+      },
+      sample: sample.map((row) => ({
+        id: row.fsq_place_id,
+        name: row.name,
+        city: row.locality,
+        region: row.region,
+        categories: row.fsq_category_labels,
+        latitude: Number(row.latitude),
+        longitude: Number(row.longitude),
+        hasPhone: Boolean(row.tel),
+        hasWebsite: Boolean(row.website),
+        hasEmail: Boolean(row.email)
+      })),
+      note: 'Consulta somente leitura. Nenhum dado foi gravado no Scoutly.'
+    });
+  } catch (error: any) {
+    console.error('[FSQ Read-only Test]', error?.message || error);
+    return res.status(502).json({
+      ok: false,
+      source: 'Foursquare OS Places',
+      error: error?.message || 'Falha na consulta ao catálogo Foursquare.',
+      note: 'Nenhum dado foi gravado no Scoutly.'
+    });
+  } finally {
+    try { db.close(); } catch {}
+  }
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', ['GET']);
     return res.status(405).json({ error: `Method ${req.method} Not Allowed` });
+  }
+
+  if (req.query.__scoutly_fsq_test === '1') {
+    return handleFoursquareReadOnlyTest(req, res);
   }
 
   try {
