@@ -11,7 +11,8 @@ export interface IdentityPassCredential {
 async function identityPassRequest<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
   const currentUser = auth.currentUser;
   const token = currentUser ? await currentUser.getIdToken() : null;
-  const response = await fetch('/api/identity-pass', {
+  const endpoint = import.meta.env.DEV ? '/api/identity-pass' : '/api/leads';
+  const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
