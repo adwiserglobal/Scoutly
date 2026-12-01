@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="136" viewBox="0 0 480 136" fill="none">
+  <defs>
+    <linearGradient id="mark" x1="5" y1="5" x2="100" y2="120" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2D9BFF"/>
+      <stop offset="1" stop-color="#0750D8"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#mark)">
+    <circle cx="26" cy="25" r="19"/>
+    <path d="M8 66c0-10 8-18 18-18s18 8 18 18v47c0 8-6 14-14 14H22c-8 0-14-6-14-14V66Z"/>
+    <path d="M57 7c34 0 61 27 61 61 0 28-19 52-45 59l-9-25c15-4 26-18 26-34 0-20-15-36-35-36H49V7h8Z"/>
+    <path d="M46 50c9-7 22-10 34-7-12 6-19 17-19 30v39c0 6-5 11-11 11H43V69c0-7 1-13 3-19Z"/>
+  </g>
+  <text x="132" y="91" fill="#FFFFFF" font-family="Inter, Arial, sans-serif" font-size="66" font-weight="600" letter-spacing="-2.6">Identity</text>
+  <text x="352" y="91" fill="#1678FF" font-family="Inter, Arial, sans-serif" font-size="66" font-weight="600" letter-spacing="-2.6">Pass</text>
+</svg>
