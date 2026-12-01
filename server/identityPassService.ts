@@ -1,12 +1,10 @@
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, createSign } from 'node:crypto';
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
-import { cert, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { appDataRequest, dbValue, ensureAppUser } from './appDataService.js';
 import { requireFirebaseIdentity } from './firebaseTokenService.js';
 
@@ -40,7 +38,6 @@ const RP_NAME = 'Scoutly';
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT = 20;
-const ADMIN_APP_NAME = 'scoutly-identity-pass';
 
 function rpId() {
   return String(process.env.IDENTITY_PASS_RP_ID || (process.env.NODE_ENV === 'production' ? 'scoutly.pro' : 'localhost')).trim();
@@ -82,7 +79,7 @@ function requestContext(req: RequestLike) {
   };
 }
 
-function firebaseAdminAuth() {
+function getFirebaseServiceAccount() {
   const raw = String(process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim();
   if (!raw) {
     throw Object.assign(new Error('Identity Pass ainda não foi ativado neste ambiente. Falta configurar a credencial administrativa do Firebase.'), {
@@ -100,39 +97,40 @@ function firebaseAdminAuth() {
   }
 
   const expectedProject = String(process.env.FIREBASE_PROJECT_ID || 'gen-lang-client-0931227900');
-  if (serviceAccount.project_id && serviceAccount.project_id !== expectedProject) {
-    throw Object.assign(new Error('A credencial administrativa pertence a outro projeto Firebase.'), { statusCode: 503 });
+  if (
+    serviceAccount.project_id !== expectedProject ||
+    typeof serviceAccount.client_email !== 'string' ||
+    typeof serviceAccount.private_key !== 'string'
+  ) {
+    throw Object.assign(new Error('A credencial administrativa não corresponde ao projeto Firebase do Scoutly.'), { statusCode: 503 });
   }
-
-  let app = getApps().find((item) => item.name === ADMIN_APP_NAME);
-  if (!app) {
-    try {
-      app = initializeApp({
-        credential: cert(serviceAccount),
-        projectId: expectedProject,
-      }, ADMIN_APP_NAME);
-    } catch {
-      throw Object.assign(new Error('Não foi possível inicializar o Identity Pass com a credencial do Firebase.'), { statusCode: 503 });
-    }
-  }
-
-  return getAdminAuth(app);
+  return { ...serviceAccount, project_id: expectedProject };
 }
 
-async function assertFirebaseUserEnabled(uid: string) {
-  try {
-    const user = await firebaseAdminAuth().getUser(uid);
-    if (user.disabled) {
-      throw Object.assign(new Error('Esta conta está desativada.'), { statusCode: 403 });
-    }
-    return user;
-  } catch (error: any) {
-    if (error?.statusCode) throw error;
-    if (error?.code === 'auth/user-not-found') {
-      throw Object.assign(new Error('A conta associada a esta credencial não existe mais.'), { statusCode: 401 });
-    }
-    throw error;
+async function createFirebaseSession(uid: string): Promise<string> {
+  if (!uid || uid.length > 128) {
+    throw Object.assign(new Error('Conta Firebase inválida para o Identity Pass.'), { statusCode: 400 });
   }
+
+  const account = getFirebaseServiceAccount();
+  const now = Math.floor(Date.now() / 1000);
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const header = encode({ alg: 'RS256', typ: 'JWT' });
+  const payload = encode({
+    iss: account.client_email,
+    sub: account.client_email,
+    aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
+    iat: now,
+    exp: now + 55 * 60,
+    uid,
+    claims: { identity_pass: true },
+  });
+  const unsigned = header + '.' + payload;
+  const signer = createSign('RSA-SHA256');
+  signer.update(unsigned);
+  signer.end();
+  const signature = signer.sign(account.private_key).toString('base64url');
+  return unsigned + '.' + signature;
 }
 
 function decodeChallenge(response: any, expectedType: 'webauthn.create' | 'webauthn.get'): string {
