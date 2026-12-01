@@ -326,8 +326,13 @@ export default function BusinessSidePanel(props: BusinessSidePanelProps) {
       </div>
       <div className="flex flex-1 items-center justify-center px-6 text-center">
         <div>
-          <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-white/[0.10] border-t-[#FF5A12]" />
-          <p className="mt-4 text-sm font-medium text-stone-200">Abrindo negócio</p>
+          <img
+            src="/scoutly-loading.gif"
+            alt=""
+            aria-hidden="true"
+            className="mx-auto h-28 w-28 object-contain"
+          />
+          <p className="mt-2 text-sm font-medium text-stone-200">Abrindo negócio</p>
           <p className="mt-1 text-xs text-stone-500">1 crédito é usado para visualizar este negócio.</p>
         </div>
       </div>
