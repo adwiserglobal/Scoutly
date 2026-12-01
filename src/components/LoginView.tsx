@@ -262,7 +262,7 @@ export default function LoginView() {
           </div>
         </section>
 
-        <section className="scoutly-auth-form-section relative flex h-full min-h-0 flex-col overflow-y-auto border-l border-white/[0.055] bg-[#0d0f13] px-5 pb-5 pt-5 sm:px-8 lg:px-[clamp(32px,4.2vw,80px)] lg:pb-6 lg:pt-6">
+        <section className="scoutly-auth-form-section relative flex h-full min-h-0 flex-col overflow-y-auto border-l border-white/[0.055] bg-[#0d0f13] px-5 pb-3 pt-3 sm:px-8 lg:px-[clamp(32px,4.2vw,80px)] lg:pb-4 lg:pt-4">
           <div className="absolute right-[-130px] top-[-190px] h-[350px] w-[350px] rounded-full bg-[#ff5a12]/[0.035] blur-[110px]" aria-hidden="true" />
           <div className="relative z-10 flex items-center justify-between gap-4">
             <div className="lg:hidden"><ScoutlyIdentity compact /></div>
@@ -276,15 +276,15 @@ export default function LoginView() {
             </div>
           </div>
 
-          <div className="scoutly-auth-form-content relative z-10 mx-auto flex w-full max-w-[430px] flex-1 flex-col justify-center py-5 lg:py-3">
-            <div className="mb-6">
-              <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#ff8145]">
+          <div className="scoutly-auth-form-content relative z-10 mx-auto flex w-full max-w-[430px] flex-1 flex-col justify-center py-3 lg:py-2">
+            <div className="mb-5">
+              <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#ff8145]">
                 {isForgotPassword ? t.resetEyebrow : isSignUp ? t.signUpEyebrow : t.signInEyebrow}
               </p>
               <h1 className="text-[clamp(31px,2.7vw,41px)] font-semibold leading-[1.15] tracking-[-0.052em] text-white">
                 {isForgotPassword ? t.resetTitle : isSignUp ? t.signUpTitle : t.signInTitle}
               </h1>
-              <p className="mt-3 max-w-[370px] text-[13px] leading-[1.8] text-[#a2a5ae]">
+              <p className="mt-2 max-w-[370px] text-[13px] leading-[1.7] text-[#a2a5ae]">
                 {isForgotPassword ? t.resetDescription : isSignUp ? t.signUpDescription : t.signInDescription}
               </p>
             </div>
@@ -302,7 +302,7 @@ export default function LoginView() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-3">
               <div>
                 <label htmlFor="scoutly-auth-email" className="mb-2 block text-[11px] font-semibold text-[#d9dbe0]">{t.email}</label>
                 <div className="scoutly-auth-field relative flex items-center">
@@ -315,7 +315,7 @@ export default function LoginView() {
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     placeholder={t.emailPlaceholder}
-                    className="h-[51px] w-full rounded-[13px] border border-white/[0.12] bg-[#15181e] pl-[45px] pr-4 text-[13px] text-white outline-none transition placeholder:text-[#777e89] focus:border-[#ff6b2c]/65 focus:bg-[#191b21] focus:ring-[3px] focus:ring-[#ff5a12]/[0.12]"
+                    className="h-[48px] w-full rounded-[13px border border-white/[0.12] bg-[#15181e] pl-[45px] pr-4 text-[13px] text-white outline-none transition placeholder:text-[#777e89] focus:border-[#ff6b2c]/65 focus:bg-[#191b21] focus:ring-[3px] focus:ring-[#ff5a12]/[0.12]"
                   />
                 </div>
               </div>
@@ -362,14 +362,28 @@ export default function LoginView() {
               </button>
             </form>
 
+            {!isForgotPassword && (
+              <>
+                <div className="my-3 flex items-center gap-3">
+                  <span className="h-px flex-1 bg-white/[0.1]" />
+                  <span className="shrink-0 text-[10px] text-[#90949e]">{t.or}</span>
+                  <span className="h-px flex-1 bg-white/[0.1]" />
+                </div>
+                <button type="button" onClick={handleGoogleLogin} disabled={isLoading} className="inline-flex h-[48px] w-full items-center justify-center gap-3 rounded-[13px] border border-white/[0.15] bg-white/[0.045] px-4 text-[13px] font-semibold text-[#edf0f4] transition hover:border-white/[0.3] hover:bg-white/[0.085] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60">
+                  <GoogleIcon />
+                  {t.google}
+                </button>
+              </>
+            )}
+
             {!isForgotPassword && !isSignUp && (
-              <div className="mb-4">
+              <div className="mt-3 mb-1">
                 <button
                   type="button"
                   onClick={handleIdentityPassLogin}
                   disabled={isLoading || !identityPassSupported()}
                   aria-label={t.identityPass}
-                  className="inline-flex h-[56px] w-full items-center justify-center gap-3 rounded-[13px] border border-[#ff6b2c]/35 bg-[#ff5a12]/[0.08] px-4 transition hover:border-[#ff6b2c]/60 hover:bg-[#ff5a12]/[0.13] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="inline-flex h-[48px] w-full items-center justify-center gap-3 rounded-[13px] border border-[#ff6b2c]/35 bg-[#ff5a12]/[0.08] px-4 transition hover:border-[#ff6b2c]/60 hover:bg-[#ff5a12]/[0.13] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
                   title={!identityPassSupported() ? t.identityPassUnsupported : t.identityPassHint}
                 >
                   {isLoading ? (
@@ -380,29 +394,15 @@ export default function LoginView() {
                       alt=""
                       aria-hidden="true"
                       draggable={false}
-                      className="h-10 w-auto max-w-[180px] shrink-0 object-contain"
+                      className="h-9 w-auto max-w-[180px] shrink-0 object-contain"
                     />
                   )}
                 </button>
-                <p className="mt-2 text-center text-[10px] text-[#7f8490]">{t.identityPassHint}</p>
+                <p className="mt-1.5 text-center text-[10px] text-[#7f8490]">{t.identityPassHint}</p>
               </div>
             )}
 
-            {!isForgotPassword && (
-              <>
-                <div className="my-5 flex items-center gap-3">
-                  <span className="h-px flex-1 bg-white/[0.1]" />
-                  <span className="shrink-0 text-[10px] text-[#90949e]">{t.or}</span>
-                  <span className="h-px flex-1 bg-white/[0.1]" />
-                </div>
-                <button type="button" onClick={handleGoogleLogin} disabled={isLoading} className="inline-flex h-[52px] w-full items-center justify-center gap-3 rounded-[13px] border border-white/[0.15] bg-white/[0.045] px-4 text-[13px] font-semibold text-[#edf0f4] transition hover:border-white/[0.3] hover:bg-white/[0.085] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60">
-                  <GoogleIcon />
-                  {t.google}
-                </button>
-              </>
-            )}
-
-            <div className="mt-6 text-center text-[12px] text-[#a2a5ae]">
+            <div className="mt-4 text-center text-[12px] text-[#a2a5ae]">
               {isForgotPassword ? (
                 <button type="button" onClick={() => { setIsForgotPassword(false); setError(null); setSuccessMessage(null); }} className="inline-flex items-center gap-1.5 font-semibold text-[#ff985e] transition hover:text-[#ffc09b]">
                   <ArrowLeft className="h-3.5 w-3.5" />{t.backToSignIn}
