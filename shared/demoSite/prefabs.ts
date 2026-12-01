@@ -1,4 +1,4 @@
-import type { LayoutId } from './types';
+import type { LayoutId, StyleId } from './types';
 
 export interface DemoLayoutOption {
   id: LayoutId;
@@ -39,7 +39,7 @@ export const DEMO_PREFAB_FAMILIES: readonly DemoPrefabFamily[] = [
   {
     id: 'hospitality',
     label: 'Gastronomia e hospedagem',
-    pattern: /restaurante|padaria|caf[eé]|lanchonete|pizza|hamb[uú]rguer|bar\\b|hotel|pousada|doceria|confeitaria|sorvet|churrasc|gastronom|bistr[oô]|buffet|restaurant|bakery|coffee|cafe|burger|motel|inn|cater/i,
+    pattern: /restaurante|padaria|caf[eé]|lanchonete|pizza|hamb[uú]rguer|bar\b|hotel|pousada|doceria|confeitaria|sorvet|churrasc|gastronom|bistr[oô]|buffet|restaurant|bakery|coffee|cafe|burger|motel|inn|cater/i,
     layouts: ['hospitality', 'immersive', 'magazine'],
   },
   {
@@ -51,7 +51,7 @@ export const DEMO_PREFAB_FAMILIES: readonly DemoPrefabFamily[] = [
   {
     id: 'atelier',
     label: 'Beleza, moda e serviços autorais',
-    pattern: /sal[aã]o|beleza|est[eé]tica|barbearia|cabeleireiro|manicure|spa\\b|joalheria|moda|boutique|noiva|maquiagem|tatuagem|studio|est[uú]dio|beauty|salon|hair|barber|nail|jewelry|fashion|bridal|makeup|tattoo/i,
+    pattern: /sal[aã]o|beleza|est[eé]tica|barbearia|cabeleireiro|manicure|spa\b|joalheria|moda|boutique|noiva|maquiagem|tatuagem|studio|est[uú]dio|beauty|salon|hair|barber|nail|jewelry|fashion|bridal|makeup|tattoo/i,
     layouts: ['atelier', 'magazine', 'editorial'],
   },
   {
@@ -73,6 +73,16 @@ export const DEMO_PREFAB_FAMILIES: readonly DemoPrefabFamily[] = [
     layouts: ['local', 'classic', 'centered'],
   },
 ];
+
+const STYLE_FAMILY: Record<string, readonly StyleId[]> = {
+  health: ['clean', 'elegant', 'fresh'],
+  hospitality: ['warm', 'elegant', 'bold'],
+  automotive: ['bold', 'noir', 'clean'],
+  atelier: ['elegant', 'warm', 'noir'],
+  nature: ['fresh', 'warm', 'clean'],
+  property: ['noir', 'elegant', 'clean'],
+  local: ['clean', 'warm', 'bold'],
+};
 
 function hashOf(value: string) {
   let hash = 2166136261;
@@ -96,4 +106,12 @@ export function selectDemoPrefab(category: string, businessName: string, variati
     layout: layouts[index],
     alternatives: layouts,
   };
+}
+
+export function selectDemoStyle(category: string, businessName: string, variation = 0): StyleId {
+  const searchable = `${category} ${businessName}`;
+  const family = DEMO_PREFAB_FAMILIES.find((item) => item.pattern.test(searchable)) || DEMO_PREFAB_FAMILIES[DEMO_PREFAB_FAMILIES.length - 1];
+  const styles = STYLE_FAMILY[family.id] || STYLE_FAMILY.local;
+  const seed = hashOf(`${family.id}|${businessName.toLocaleLowerCase('pt-BR')}|${category.toLocaleLowerCase('pt-BR')}`);
+  return styles[(seed + Math.max(0, Math.floor(variation))) % styles.length];
 }

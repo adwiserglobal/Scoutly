@@ -106,6 +106,10 @@ export interface DemoImages {
 export interface DemoBusinessFacts {
   name: string;
   category: string;
+  /** Public URL of the business's official website, when available. */
+  website?: string;
+  /** Public social profile URLs supplied by the business listing. */
+  socials?: string[];
   address: string;
   neighborhood: string;
   city: string;

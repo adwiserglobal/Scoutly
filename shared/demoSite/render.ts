@@ -336,6 +336,35 @@ header.cen .btn{display:none}
 .promo .btn{background:var(--on);color:var(--accent);box-shadow:none}
 body.ed section[id]{cursor:pointer}body.ed section[id]:hover{outline:2px dashed rgba(var(--accent-rgb),.7);outline-offset:-3px}
 
+.poster{padding-top:clamp(50px,8vw,104px)}
+.poster-copy{max-width:1160px}
+.poster-copy .lead{max-width:62ch}
+.poster-media{width:min(1160px,100% - 40px);margin:clamp(28px,5vw,58px) auto 0}
+.poster-media img,.poster-media .art{width:100%;height:clamp(250px,48vw,590px);object-fit:cover;border-radius:var(--r)}
+.offset{padding:clamp(52px,8vw,104px) 0}
+.offset-grid{display:grid;align-items:center;gap:34px}
+.offset-copy{position:relative;z-index:2}
+.offset-visual{position:relative;padding:0 0 30px 24px}
+.offset-image{overflow:hidden;border-radius:var(--r);box-shadow:0 30px 90px -38px rgba(0,0,0,.4)}
+.offset-image img,.offset-image .art{width:100%;aspect-ratio:4/4.8;object-fit:cover}
+.offset-visual .badge{left:0;bottom:0}
+@media(min-width:900px){.offset-grid{grid-template-columns:1fr 1.04fr;gap:clamp(42px,7vw,90px)}.offset-copy{padding-block:28px}.offset-visual{max-width:560px;margin-left:auto}}
+.menu-list{display:grid;gap:0;border-top:1px solid var(--line)}
+.menu-list article{display:grid;grid-template-columns:40px 1fr;gap:14px;padding:24px 0;border-bottom:1px solid var(--line);align-items:start}
+.menu-list .menu-icon{color:var(--accent);padding-top:3px}
+.menu-list h3{font-size:1.12rem}
+.menu-list p{margin-top:6px;color:var(--muted);max-width:60ch}
+@media(min-width:760px){.menu-list{grid-template-columns:1fr 1fr;column-gap:42px}.menu-list article:nth-child(odd){padding-right:16px}}
+.feature-services{display:grid;gap:18px}
+.feature-service{padding:clamp(24px,4vw,42px);border-radius:var(--r);background:var(--surface);border:1px solid var(--line)}
+.feature-service>.ic{color:var(--accent);width:32px;height:32px;margin-bottom:22px}
+.feature-service h3{font-family:var(--hf);font-size:clamp(1.3rem,3vw,1.8rem)}
+.feature-service p{margin-top:8px;color:var(--muted);max-width:58ch}
+.service-rows{display:grid;gap:0}
+.service-rows article{display:grid;grid-template-columns:28px 1fr;gap:14px;padding:18px 0;border-bottom:1px solid var(--line)}
+.service-rows article>.ic{color:var(--accent);width:20px;height:20px}
+.service-rows p{margin-top:5px;color:var(--muted);font-size:.94rem}
+@media(min-width:900px){.feature-services{grid-template-columns:.95fr 1.05fr;gap:44px;align-items:center}.feature-service{padding:42px}.service-rows{padding-left:8px}}
 /* Segment-specific prefab art direction. The same content system gets a distinct visual rhythm per business type. */
 body[data-prefab="clinic"] .hero .frame::before{background:#2b7c91;opacity:.11}
 body[data-prefab="clinic"] .card{border-radius:22px;box-shadow:0 14px 44px -32px rgba(22,76,92,.28)}
@@ -419,38 +448,34 @@ export function layoutFor(data: DemoSiteData): LayoutId {
 }
 
 interface Parts {
-  hero: 'split' | 'full' | 'center' | 'editorial' | 'stack' | 'tiles';
-  services: 'cards' | 'rows' | 'bento' | 'icons';
+  hero: 'split' | 'full' | 'center' | 'editorial' | 'stack' | 'tiles' | 'poster' | 'offset';
+  services: 'cards' | 'rows' | 'bento' | 'icons' | 'menu' | 'feature';
   about: 'side' | 'sideR' | 'sticky' | 'wide';
   process: 'cols' | 'timeline' | 'rail';
   faq: 'one' | 'two';
   cta: 'band' | 'split' | 'plain';
   header: 'bar' | 'center';
-  galleryAfter: 'about' | 'services';
+  sectionOrder: readonly string[];
 }
 
 const LAYOUTS: Record<LayoutId, Parts> = {
-  classic: { hero: 'split', services: 'cards', about: 'side', process: 'cols', faq: 'one', cta: 'band', header: 'bar', galleryAfter: 'about' },
-  editorial: { hero: 'editorial', services: 'rows', about: 'sticky', process: 'rail', faq: 'two', cta: 'plain', header: 'bar', galleryAfter: 'about' },
-  immersive: { hero: 'full', services: 'bento', about: 'wide', process: 'timeline', faq: 'one', cta: 'split', header: 'bar', galleryAfter: 'services' },
-  centered: { hero: 'center', services: 'icons', about: 'sideR', process: 'timeline', faq: 'two', cta: 'band', header: 'bar', galleryAfter: 'about' },
-  magazine: { hero: 'stack', services: 'rows', about: 'sticky', process: 'cols', faq: 'one', cta: 'split', header: 'center', galleryAfter: 'services' },
-  bento: { hero: 'tiles', services: 'bento', about: 'side', process: 'rail', faq: 'two', cta: 'band', header: 'bar', galleryAfter: 'about' },
-  clinic: { hero: 'split', services: 'cards', about: 'side', process: 'cols', faq: 'two', cta: 'split', header: 'bar', galleryAfter: 'services' },
-  hospitality: { hero: 'full', services: 'bento', about: 'wide', process: 'cols', faq: 'two', cta: 'band', header: 'center', galleryAfter: 'services' },
-  garage: { hero: 'tiles', services: 'rows', about: 'sideR', process: 'rail', faq: 'one', cta: 'split', header: 'bar', galleryAfter: 'services' },
-  atelier: { hero: 'editorial', services: 'icons', about: 'sticky', process: 'timeline', faq: 'one', cta: 'plain', header: 'center', galleryAfter: 'about' },
-  nature: { hero: 'center', services: 'cards', about: 'side', process: 'cols', faq: 'two', cta: 'band', header: 'bar', galleryAfter: 'about' },
-  property: { hero: 'stack', services: 'rows', about: 'wide', process: 'timeline', faq: 'two', cta: 'split', header: 'center', galleryAfter: 'services' },
-  local: { hero: 'split', services: 'cards', about: 'sideR', process: 'cols', faq: 'one', cta: 'split', header: 'bar', galleryAfter: 'about' },
+  classic: { hero: 'split', services: 'cards', about: 'side', process: 'cols', faq: 'one', cta: 'band', header: 'bar', sectionOrder: ['servicos', 'sobre', 'galeria', 'como-funciona', 'perguntas', 'cta', 'contato'] },
+  editorial: { hero: 'editorial', services: 'rows', about: 'sticky', process: 'rail', faq: 'two', cta: 'plain', header: 'bar', sectionOrder: ['sobre', 'galeria', 'servicos', 'como-funciona', 'perguntas', 'cta', 'contato'] },
+  immersive: { hero: 'full', services: 'bento', about: 'wide', process: 'timeline', faq: 'one', cta: 'split', header: 'bar', sectionOrder: ['galeria', 'servicos', 'sobre', 'cta', 'como-funciona', 'perguntas', 'contato'] },
+  centered: { hero: 'center', services: 'icons', about: 'sideR', process: 'timeline', faq: 'two', cta: 'band', header: 'bar', sectionOrder: ['sobre', 'servicos', 'galeria', 'como-funciona', 'perguntas', 'cta', 'contato'] },
+  magazine: { hero: 'poster', services: 'rows', about: 'sticky', process: 'cols', faq: 'one', cta: 'split', header: 'center', sectionOrder: ['galeria', 'sobre', 'servicos', 'cta', 'como-funciona', 'perguntas', 'contato'] },
+  bento: { hero: 'tiles', services: 'bento', about: 'side', process: 'rail', faq: 'two', cta: 'band', header: 'bar', sectionOrder: ['servicos', 'galeria', 'sobre', 'perguntas', 'como-funciona', 'cta', 'contato'] },
+  clinic: { hero: 'split', services: 'feature', about: 'side', process: 'cols', faq: 'two', cta: 'split', header: 'bar', sectionOrder: ['servicos', 'como-funciona', 'sobre', 'galeria', 'perguntas', 'cta', 'contato'] },
+  hospitality: { hero: 'full', services: 'menu', about: 'wide', process: 'cols', faq: 'two', cta: 'band', header: 'center', sectionOrder: ['galeria', 'servicos', 'contato', 'sobre', 'perguntas', 'cta', 'como-funciona'] },
+  garage: { hero: 'tiles', services: 'rows', about: 'sideR', process: 'rail', faq: 'one', cta: 'split', header: 'bar', sectionOrder: ['servicos', 'como-funciona', 'contato', 'sobre', 'galeria', 'perguntas', 'cta'] },
+  atelier: { hero: 'editorial', services: 'icons', about: 'sticky', process: 'timeline', faq: 'one', cta: 'plain', header: 'center', sectionOrder: ['galeria', 'servicos', 'sobre', 'cta', 'contato', 'perguntas', 'como-funciona'] },
+  nature: { hero: 'center', services: 'cards', about: 'side', process: 'cols', faq: 'two', cta: 'band', header: 'bar', sectionOrder: ['sobre', 'servicos', 'galeria', 'como-funciona', 'contato', 'perguntas', 'cta'] },
+  property: { hero: 'offset', services: 'rows', about: 'wide', process: 'timeline', faq: 'two', cta: 'split', header: 'center', sectionOrder: ['sobre', 'servicos', 'como-funciona', 'galeria', 'perguntas', 'contato', 'cta'] },
+  local: { hero: 'split', services: 'cards', about: 'sideR', process: 'cols', faq: 'one', cta: 'split', header: 'bar', sectionOrder: ['servicos', 'contato', 'sobre', 'galeria', 'perguntas', 'cta', 'como-funciona'] },
 };
 
 export function defaultSections(data: DemoSiteData): SectionRef[] {
-  const after = LAYOUTS[layoutFor(data)].galleryAfter;
-  const ids = after === 'services'
-    ? ['servicos', 'galeria', 'sobre', 'como-funciona', 'perguntas', 'cta', 'contato']
-    : ['servicos', 'sobre', 'galeria', 'como-funciona', 'perguntas', 'cta', 'contato'];
-  return ids.map((id) => ({ id, type: 'core' as const }));
+  return LAYOUTS[layoutFor(data)].sectionOrder.map((id) => ({ id, type: 'core' as const }));
 }
 
 const CORE_NAV: Record<string, string> = { servicos: 'Serviços', sobre: 'Sobre', galeria: 'Galeria', 'como-funciona': 'Como funciona', perguntas: 'Perguntas', contato: 'Contato' };
@@ -517,6 +542,12 @@ export function renderDemoSite(data: DemoSiteData, style: StyleId, options: { pr
         <div class="tile">${icon(hasRating ? 'star' : 'pin')}<div><b>${esc(hasRating ? ratingText : (b.neighborhood || b.city || 'Local'))}</b><span style="color:var(--muted);font-size:.9rem">${hasRating ? `${esc(b.reviewCount)} avaliações no Google` : 'Atendimento na região'}</span></div></div>
         <a class="tile ac" href="${esc(primaryHref)}"${relAttr}>${icon(wa ? 'phone' : 'sparkle')}<b style="font-size:1.35rem">${esc(copy.primaryCta)} →</b></a></div></div></section>`;
       break;
+    case 'poster':
+      hero = `<section id="hero" class="hero poster"><div class="wrap poster-copy">${heroText()}</div><div class="poster-media">${photo(images.hero, '(min-width:1200px) 1160px, 96vw', true, heroAlt, mainIcon)}</div></section>`;
+      break;
+    case 'offset':
+      hero = `<section id="hero" class="hero offset"><div class="wrap offset-grid"><div class="offset-copy">${heroText()}</div><div class="offset-visual"><div class="offset-image">${photo(images.hero, '(min-width:900px) 54vw, 92vw', true, heroAlt, mainIcon)}</div>${badge}</div></div></section>`;
+      break;
   }
 
   const strip = [
@@ -535,6 +566,8 @@ export function renderDemoSite(data: DemoSiteData, style: StyleId, options: { pr
   if (L.services === 'cards') services = `<div class="grid">${copy.services.map(card).join('')}</div>`;
   else if (L.services === 'rows') services = `<ol class="rows">${copy.services.map((s, i) => `<li><span class="n">${String(i + 1).padStart(2, '0')}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('')}</ol>`;
   else if (L.services === 'bento') services = `<div class="bento">${copy.services.slice(0, 5).map(card).join('')}</div>`;
+  else if (L.services === 'menu') services = `<div class="menu-list">${copy.services.map((s) => `<article><span class="menu-icon">${icon(s.icon)}</span><div><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></div></article>`).join('')}</div>`;
+  else if (L.services === 'feature') services = `<div class="feature-services"><div class="feature-service">${icon(copy.services[0]?.icon || 'check')}<div><h3>${esc(copy.services[0]?.title || '')}</h3><p>${esc(copy.services[0]?.text || '')}</p></div></div><div class="service-rows">${copy.services.slice(1).map((s) => `<article>${icon(s.icon)}<div><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></div></article>`).join('')}</div></div>`;
   else services = `<div class="icons">${copy.services.map((s) => `<article>${icon(s.icon)}<h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></article>`).join('')}</div>`;
   const servicesSec = `<section class="sec%ALT%" id="servicos"><div class="wrap">${head('Serviços', L.services === 'rows' ? 'O que fazemos' : 'O que fazemos por você')}${services}</div></section>`;
 
