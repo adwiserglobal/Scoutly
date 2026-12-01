@@ -142,10 +142,6 @@
     },
     "api/**/*.ts": {
       "excludeFiles": "{data/**,scripts/**,supabase/**}"
-    },
-    "api/fsq-test.ts": {
-      "maxDuration": 60,
-      "excludeFiles": "{data/**,scripts/**,supabase/**}"
     }
   },
   "crons": [
