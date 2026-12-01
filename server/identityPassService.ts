@@ -258,6 +258,7 @@ async function handleAction(req: RequestLike, action: string) {
   }
 
   if (action === 'authenticate') {
+    await enforceLoginRateLimit(req);
     const response = req.body?.response;
     if (!response?.id || typeof response.id !== 'string' || response.id.length > 2048) {
       throw Object.assign(new Error('Credencial de Identity Pass inválida.'), { statusCode: 400 });
