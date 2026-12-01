@@ -70,6 +70,10 @@
       "dest": "/api/pagespeed.ts"
     },
     {
+      "src": "/api/fsq-test",
+      "dest": "/api/fsq-test.ts"
+    },
+    {
       "src": "/api/cron-alerts",
       "dest": "/api/leads.ts?__scoutly_handler=alerts-cron"
     },
@@ -137,6 +141,10 @@
       "excludeFiles": "{data/**,scripts/**,supabase/**}"
     },
     "api/**/*.ts": {
+      "excludeFiles": "{data/**,scripts/**,supabase/**}"
+    },
+    "api/fsq-test.ts": {
+      "maxDuration": 60,
       "excludeFiles": "{data/**,scripts/**,supabase/**}"
     }
   },
