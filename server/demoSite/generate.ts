@@ -234,7 +234,7 @@ ${sourceBlock}
 
 DIREÇÃO DE PÁGINA
 ${layoutDirection}
-Estilo visual sugerido: ${styleHint}. Use a direção para escolher o ângulo da headline, o vocabulário e a prioridade do conteúdo. Não escreva a mesma fórmula de site para todos os segmentos.
+Estilo visual sugerido: ${STYLE_GUIDE[styleHint]}. Use a direção para escolher o ângulo da headline, o vocabulário e a prioridade do conteúdo. Não escreva a mesma fórmula de site para todos os segmentos.
 
 REGRAS DE CONTEÚDO (obrigatórias)
 - NUNCA invente fatos verificáveis: anos de experiência, número de clientes, prêmios, certificações, preços, depoimentos, nomes de pessoas, convênios, marcas parceiras, telefone ou endereço.
