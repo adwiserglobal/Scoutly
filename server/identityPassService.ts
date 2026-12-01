@@ -316,6 +316,12 @@ async function handleAction(req: RequestLike, action: string) {
 
   if (action === 'registration-options') {
     const passkeys = await getUserPasskeys(identity.uid);
+    if (passkeys.length > 0) {
+      throw Object.assign(new Error('Esta conta já tem um Identity Pass ativo. Remova a credencial atual antes de cadastrar outra.'), {
+        statusCode: 409,
+        code: 'IDENTITY_PASS_ALREADY_ACTIVE',
+      });
+    }
     const options = await generateRegistrationOptions({
       rpName: RP_NAME,
       rpID: rpId(),
