@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   User,
   signInWithEmailAndPassword,
+  signInWithCustomToken,
   createUserWithEmailAndPassword,
   signInWithPopup,
   signOut as fbSignOut,
@@ -15,6 +16,7 @@ interface AuthContextType {
   loading: boolean;
   signIn: (email: string, pass: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
+  signInWithIdentityPass: (customToken: string) => Promise<void>;
   signUp: (email: string, pass: string) => Promise<void>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
@@ -79,6 +81,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await signInWithPopup(auth, googleProvider);
   };
 
+  const signInWithIdentityPass = async (customToken: string) => {
+    await signInWithCustomToken(auth, customToken);
+  };
+
   const signUp = async (email: string, pass: string) => {
     await createUserWithEmailAndPassword(auth, email, pass);
   };
@@ -93,7 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, signIn, signInWithGoogle, signUp, signOut, resetPassword }}
+      value={{ user, loading, signIn, signInWithGoogle, signInWithIdentityPass, signUp, signOut, resetPassword }}
     >
       {children}
     </AuthContext.Provider>
