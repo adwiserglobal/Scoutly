@@ -2,10 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { appDataRequest, dbValue } from './appDataService.js';
 import { getSubscriptionAccess } from './subscriptionAccessService.js';
 import { getUserProfile } from './userProfileService.js';
-import { buildFacts, fetchImages, generateCopy, styleForCategory } from './demoSite/generate.js';
+import { buildFacts, fetchImages, fetchWebsiteContext, generateCopy, styleForCategory } from './demoSite/generate.js';
 import { cleanLogo, sanitizeDemoData } from './demoSite/sanitize.js';
 import { layoutFor, renderDemoSite } from '../shared/demoSite/render.js';
-import { selectDemoPrefab } from '../shared/demoSite/prefabs.js';
+import { selectDemoPrefab, selectDemoStyle } from '../shared/demoSite/prefabs.js';
 import { LAYOUT_IDS, STYLE_IDS, type DemoSiteData, type LayoutId, type StyleId } from '../shared/demoSite/types.js';
 
 type Plan = 'free' | 'go' | 'pro' | 'agency';
@@ -171,6 +171,9 @@ export async function createOrRegenerateDemoSite(userUid: string, input: any) {
   }
 
   const facts = buildFacts(input.business);
+  // Use the business's public official website as a source when one is available.
+  // Failure to read it is non-blocking; the generator falls back to verified listing facts.
+  const websiteContext = facts.website ? await fetchWebsiteContext(facts.website) : null;
   const profile = await getUserProfile(userUid, false).catch(() => null);
   const brand = {
     name: profile?.brand?.name || profile?.outreach?.companyName || profile?.outreach?.senderName || '',
@@ -182,10 +185,14 @@ export async function createOrRegenerateDemoSite(userUid: string, input: any) {
   const variation = existing ? Math.min(9, Number(input?.variation || 1)) : 0;
   const requestedStyle = (STYLE_IDS as readonly string[]).includes(input?.style) ? input.style as StyleId : null;
   const prefab = selectDemoPrefab(facts.category, facts.name, variation, existing ? layoutFor(existing.data) : undefined);
-  const style = requestedStyle || existing?.style || styleForCategory(facts.category, facts.name);
-  const copy = await generateCopy(facts, brand, { variation, style });
-  // Segment-specific prefabs change composition without adding another AI request.
-  copy.layout = prefab.layout;
+  const style = requestedStyle || existing?.style || selectDemoStyle(facts.category, facts.name, variation);
+  const copy = await generateCopy(facts, brand, {
+    variation,
+    style,
+    layout: prefab.layout,
+    websiteContext,
+  });
+  // The selected page blueprint is part of the generation brief and the renderer composition.
   const images = await fetchImages(copy, facts, variation);
   const data: DemoSiteData = { business: facts, copy, images, brand, generatedAt: new Date().toISOString(), logo: existing?.draft?.logo ?? existing?.data?.logo ?? null };
 
@@ -193,7 +200,7 @@ export async function createOrRegenerateDemoSite(userUid: string, input: any) {
     user_uid: userUid,
     business_id: businessId,
     business_name: facts.name,
-    style: copy.style || styleForCategory(facts.category, facts.name),
+    style: copy.style || selectDemoStyle(facts.category, facts.name, variation),
     data,
     // A new version replaces unpublished edits.
     draft: null,
