@@ -6,11 +6,13 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Fingerprint,
   LockKeyhole,
   Mail,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../i18n';
+import { authenticateWithIdentityPass, identityPassSupported } from '../services/identityPass';
 import '../login.css';
 
 
@@ -43,6 +45,9 @@ const COPY = {
     reset: 'Enviar link de recuperação',
     or: 'ou continue com',
     google: 'Continuar com Google',
+    identityPass: 'Continuar com Identity Pass',
+    identityPassHint: 'Entre com a chave de acesso deste dispositivo.',
+    identityPassUnsupported: 'Este navegador não oferece suporte a passkeys.',
     noAccount: 'Ainda não tem uma conta?',
     hasAccount: 'Já tem uma conta?',
     createAccount: 'Comece gratuitamente',
@@ -86,6 +91,9 @@ const COPY = {
     reset: 'Send reset link',
     or: 'or continue with',
     google: 'Continue with Google',
+    identityPass: 'Continue with Identity Pass',
+    identityPassHint: 'Sign in with this device’s passkey.',
+    identityPassUnsupported: 'This browser does not support passkeys.',
     noAccount: "Don't have an account?",
     hasAccount: 'Already have an account?',
     createAccount: 'Get started for free',
@@ -126,7 +134,7 @@ function ScoutlyIdentity({ compact = false }: { compact?: boolean }) {
 }
 
 export default function LoginView() {
-  const { signIn, signInWithGoogle, signUp, resetPassword } = useAuth();
+  const { signIn, signInWithGoogle, signInWithIdentityPass, signUp, resetPassword } = useAuth();
   const { language, setLanguage } = useLanguage();
   const [isSignUp, setIsSignUp] = useState(() => new URLSearchParams(window.location.search).get('mode') === 'signup');
   const [isForgotPassword, setIsForgotPassword] = useState(false);
@@ -208,6 +216,25 @@ export default function LoginView() {
       await signInWithGoogle();
     } catch (err: any) {
       setError(translateError(err));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleIdentityPassLogin = async () => {
+    if (isLoading) return;
+    setError(null);
+    setSuccessMessage(null);
+    setIsLoading(true);
+    try {
+      const customToken = await authenticateWithIdentityPass();
+      await signInWithIdentityPass(customToken);
+    } catch (err: any) {
+      if (err?.name === 'NotAllowedError') {
+        setError(language === 'pt' ? 'A autenticação foi cancelada ou não foi concluída.' : 'Authentication was canceled or not completed.');
+      } else {
+        setError(err?.message || t.generalError);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -335,6 +362,26 @@ export default function LoginView() {
                 )}
               </button>
             </form>
+
+            {!isForgotPassword && !isSignUp && (
+              <div className="mb-4">
+                <button
+                  type="button"
+                  onClick={handleIdentityPassLogin}
+                  disabled={isLoading || !identityPassSupported()}
+                  className="inline-flex h-[52px] w-full items-center justify-center gap-3 rounded-[13px] border border-[#ff6b2c]/35 bg-[#ff5a12]/[0.08] px-4 text-[13px] font-semibold text-[#ffd0b8] transition hover:border-[#ff6b2c]/60 hover:bg-[#ff5a12]/[0.13] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
+                  title={!identityPassSupported() ? t.identityPassUnsupported : t.identityPassHint}
+                >
+                  {isLoading ? (
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#ffb18c]/45 border-t-[#ffb18c]" aria-label="Loading" />
+                  ) : (
+                    <Fingerprint className="h-[19px] w-[19px]" />
+                  )}
+                  {t.identityPass}
+                </button>
+                <p className="mt-2 text-center text-[10px] text-[#7f8490]">{t.identityPassHint}</p>
+              </div>
+            )}
 
             {!isForgotPassword && (
               <>
