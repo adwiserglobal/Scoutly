@@ -6,6 +6,7 @@ import { hasBusinessUnlockAccess } from '../server/entitlementService.js';
 import { getSubscriptionAccess } from '../server/subscriptionAccessService.js';
 import { fetchBusinessesFromSerper } from '../server/serperService.js';
 import { findJobsForBusiness, hasJoobleKey } from '../server/jobsService.js';
+import { findFoursquareBusinessContacts } from '../server/foursquareEnrichmentService.js';
 
 function stripPaidEmail(result: any, allowEmail: boolean) {
   if (!result || typeof result !== 'object') return result;
@@ -182,20 +183,69 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           updatedAt: new Date().toISOString(),
         };
 
-    const trackingAudit = effectiveUrl
-      ? await auditWebsiteTracking(effectiveUrl).catch((error: any) => {
-          console.warn('[Tracking Audit Warning]:', error?.message || error);
-          return null;
-        })
-      : null;
+    const [trackingAudit, datasetContacts] = await Promise.all([
+      effectiveUrl
+        ? auditWebsiteTracking(effectiveUrl).catch((error: any) => {
+            console.warn('[Tracking Audit Warning]:', error?.message || error);
+            return null;
+          })
+        : Promise.resolve(null),
+      businessName && Number.isFinite(lat) && Number.isFinite(lng)
+        ? findFoursquareBusinessContacts({ name: businessName, latitude: lat, longitude: lng })
+            .catch((error: any) => {
+              console.warn('[Scoutly Contact Enrichment] Additional contact lookup failed:', error?.message || error);
+              return { phones: [], emails: [], websites: [], socials: [] };
+            })
+        : Promise.resolve({ phones: [], emails: [], websites: [], socials: [] }),
+    ]);
+
+    const unique = (values: string[]) => Array.from(new Set(values.map((value) => String(value || '').trim()).filter(Boolean)));
+    result.phones = unique([...(result.phones || []), ...datasetContacts.phones]).map((value) => ({
+      value,
+      source: 'places_dataset',
+      sourceUrl: '',
+      verifiedAt: new Date().toISOString(),
+      verification: 'candidate_current_website',
+      confidence: 0.75,
+    })) as any;
+    result.emails = unique([...(result.emails || []).map((item: any) => item.value), ...datasetContacts.emails]).map((value) => ({
+      value,
+      source: 'places_dataset',
+      sourceUrl: '',
+      verifiedAt: new Date().toISOString(),
+      verification: 'candidate_current_website',
+      confidence: 0.75,
+    })) as any;
+    const mergedSocials = { ...(result.socials || {}) } as any;
+    for (const socialUrl of datasetContacts.socials) {
+      const key = socialUrl.includes('instagram.com') ? 'instagram'
+        : socialUrl.includes('facebook.com') ? 'facebook'
+        : 'linkedin';
+      if (!mergedSocials[key]) mergedSocials[key] = {
+        value: socialUrl,
+        source: 'places_dataset',
+        sourceUrl: '',
+        verifiedAt: new Date().toISOString(),
+        verification: 'candidate_current_website',
+        confidence: 0.7,
+      };
+    }
+    result.socials = mergedSocials;
+    const datasetWebsite = datasetContacts.websites[0] || null;
 
     const allowEmail = ['go', 'pro', 'agency'].includes(String(access.plan || '').toLowerCase());
     res.setHeader('Cache-Control', force ? 'no-store' : 'private, max-age=120');
     return res.status(200).json({
       ...stripPaidEmail(result, allowEmail),
       trackingAudit,
-      placeSignal,
-      discoveredWebsite: effectiveUrl || null,
+      placeSignal: placeSignal || (datasetContacts.phones.length || datasetWebsite ? {
+        phone: datasetContacts.phones[0] || null,
+        phones: datasetContacts.phones,
+        website: datasetWebsite,
+        name: businessName,
+        address: address || null,
+      } : null),
+      discoveredWebsite: effectiveUrl || datasetWebsite || null,
     });
   } catch (err: any) {
     console.error('[API /api/enrich Error]:', err?.message || err);
