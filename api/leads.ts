@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { appDataRequest, dbValue, ensureAppUser, incrementUsage } from '../server/appDataService.js';
 import { requireFirebaseIdentity } from '../server/firebaseTokenService.js';
+import { identityPassHandler } from '../server/identityPassService.js';
 import { confirmStripeCheckoutSession, createStripeBillingPortal, refreshStripeSubscriptionForUser } from '../server/stripeBillingService.js';
 import { consumeBusinessCredit, getCreditStatus, hasBusinessUnlockAccess } from '../server/entitlementService.js';
 import { getSubscriptionAccess } from '../server/subscriptionAccessService.js';
@@ -518,6 +519,20 @@ async function servePublicDemo(req: VercelRequest, res: VercelResponse) {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  // Keep Identity Pass inside this existing route to stay within the Hobby plan's
+  // 12-function deployment limit. These actions are handled before the regular
+  // Firebase-session requirement because passkey sign-in starts anonymously.
+  const identityPassAction = String(req.body?.action || '');
+  if (req.method === 'POST' && [
+    'authentication-options',
+    'authenticate',
+    'list',
+    'registration-options',
+    'registration-verify',
+    'remove',
+  ].includes(identityPassAction)) {
+    return identityPassHandler(req as any, res as any);
+  }
   // Daily cron (see vercel.json): authenticated by CRON_SECRET, which Vercel sends as a bearer token.
   if (String(req.query?.__scoutly_handler || '') === 'alerts-cron') {
     const secret = String(process.env.CRON_SECRET || '').trim();
