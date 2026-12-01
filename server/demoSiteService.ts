@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { appDataRequest, dbValue } from './appDataService.js';
 import { getSubscriptionAccess } from './subscriptionAccessService.js';
 import { getUserProfile } from './userProfileService.js';
-import { buildFacts, fetchImages, fetchWebsiteContext, generateCopy, styleForCategory } from './demoSite/generate.js';
+import { buildFacts, fetchImages, fetchWebsiteContext, generateCopy } from './demoSite/generate.js';
 import { cleanLogo, sanitizeDemoData } from './demoSite/sanitize.js';
 import { layoutFor, renderDemoSite } from '../shared/demoSite/render.js';
 import { selectDemoPrefab, selectDemoStyle } from '../shared/demoSite/prefabs.js';
@@ -192,7 +192,8 @@ export async function createOrRegenerateDemoSite(userUid: string, input: any) {
     layout: prefab.layout,
     websiteContext,
   });
-  // The selected page blueprint is part of the generation brief and the renderer composition.
+  // Persist the blueprint selected by the generator so the renderer uses that exact composition.
+  copy.layout = prefab.layout;
   const images = await fetchImages(copy, facts, variation);
   const data: DemoSiteData = { business: facts, copy, images, brand, generatedAt: new Date().toISOString(), logo: existing?.draft?.logo ?? existing?.data?.logo ?? null };
 
