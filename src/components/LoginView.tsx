@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  Fingerprint,
   LockKeyhole,
   Mail,
 } from 'lucide-react';
@@ -369,15 +368,21 @@ export default function LoginView() {
                   type="button"
                   onClick={handleIdentityPassLogin}
                   disabled={isLoading || !identityPassSupported()}
-                  className="inline-flex h-[52px] w-full items-center justify-center gap-3 rounded-[13px] border border-[#ff6b2c]/35 bg-[#ff5a12]/[0.08] px-4 text-[13px] font-semibold text-[#ffd0b8] transition hover:border-[#ff6b2c]/60 hover:bg-[#ff5a12]/[0.13] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
+                  aria-label={t.identityPass}
+                  className="inline-flex h-[56px] w-full items-center justify-center gap-3 rounded-[13px] border border-[#ff6b2c]/35 bg-[#ff5a12]/[0.08] px-4 transition hover:border-[#ff6b2c]/60 hover:bg-[#ff5a12]/[0.13] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
                   title={!identityPassSupported() ? t.identityPassUnsupported : t.identityPassHint}
                 >
                   {isLoading ? (
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#ffb18c]/45 border-t-[#ffb18c]" aria-label="Loading" />
                   ) : (
-                    <Fingerprint className="h-[19px] w-[19px]" />
+                    <img
+                      src="/identity-pass-logo.png"
+                      alt=""
+                      aria-hidden="true"
+                      draggable={false}
+                      className="h-9 w-auto max-w-[150px] object-contain"
+                    />
                   )}
-                  {t.identityPass}
                 </button>
                 <p className="mt-2 text-center text-[10px] text-[#7f8490]">{t.identityPassHint}</p>
               </div>
