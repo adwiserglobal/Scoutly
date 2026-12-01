@@ -53,6 +53,8 @@ export interface UserSummary {
   subscription?: {
     plan?: string;
     status?: string;
+    provider?: string | null;
+    origin?: 'developer' | 'stripe' | 'manual' | 'none';
     current_period_end?: string | null;
   } | null;
 }

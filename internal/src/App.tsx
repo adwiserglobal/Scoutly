@@ -483,6 +483,24 @@ function CustomersView({
               </div>
               <div className="list-meta">
                 {user.subscription?.plan && <span className="pill">{user.subscription.plan}</span>}
+                {user.subscription?.origin && user.subscription.origin !== 'none' && (
+                  <span
+                    className={`pill ${user.subscription.origin === 'stripe' ? 'success' : user.subscription.origin === 'manual' ? 'warning' : 'info'}`}
+                    title={
+                      user.subscription.origin === 'stripe'
+                        ? 'Origem do plano: assinatura Stripe'
+                        : user.subscription.origin === 'manual'
+                          ? 'Origem do plano: concedido manualmente'
+                          : 'Origem do plano: acesso Developer definido no código'
+                    }
+                  >
+                    {user.subscription.origin === 'stripe'
+                      ? 'Stripe'
+                      : user.subscription.origin === 'manual'
+                        ? 'Concedido'
+                        : 'Developer'}
+                  </span>
+                )}
                 <small>{timeAgo(user.last_seen_at)}</small>
                 <ChevronRight size={15} />
               </div>
