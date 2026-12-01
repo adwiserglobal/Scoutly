@@ -333,17 +333,18 @@ export default function BusinessSidePanel({ business, onClose, onToggleFavorite,
   // collected from the official website can enable the WhatsApp action.
   const whatsappNumber = verifiedWhatsapp;
   const whatsappUrl = getWhatsAppLink(whatsappNumber);
-  const rawEmailAddress = verifiedEmail || business.email || business.emails?.[0] || null;
-  // Plain addresses reach this component only after the authorized server unlock
-  // or an entitlement-checked enrichment response. A stale list emailLocked
-  // flag must not hide them from Developer/paid accounts.
-  const isPlainEmail = Boolean(
-    rawEmailAddress &&
-    !isLockedEmail(rawEmailAddress) &&
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(rawEmailAddress).trim())
+  const rawEmailAddresses = [
+    ...(Array.isArray(enrichment?.emails) ? enrichment.emails.map((item: any) => item?.value) : []),
+    ...(Array.isArray(business.emails) ? business.emails : []),
+    business.email,
+  ].filter((value): value is string => typeof value === 'string' && Boolean(value.trim()));
+  const emailAddresses = Array.from(new Set(rawEmailAddresses
+    .map((value) => value.trim())
+    .filter((value) => !isLockedEmail(value) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))));
+  const emailLocked = emailAddresses.length === 0 && (
+    rawEmailAddresses.some(isLockedEmail) || Boolean((business as any).emailLocked)
   );
-  const emailLocked = !isPlainEmail && (isLockedEmail(rawEmailAddress) || Boolean((business as any).emailLocked));
-  const emailAddress = isPlainEmail && !emailLocked ? String(rawEmailAddress).trim() : null;
+  const emailAddress = emailAddresses[0] || null;
   const googleBusinessUrl = business.googleMapsUrl || getGoogleBusinessLink(business);
   const isPdfWaitingForSpeed = hasWebsite && isPageSpeedLoading;
   const handleDownloadDiagnostic = () =>
@@ -620,11 +621,15 @@ export default function BusinessSidePanel({ business, onClose, onToggleFavorite,
                     <span className="flex items-center gap-2.5 text-[11px] text-[#c8cdd5]"><Mail className="h-4 w-4" />E-mail disponível no Pro</span>
                     <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('scoutly-open-plans'))} className="inline-flex items-center gap-1 rounded-lg border border-[#ff5a12]/20 bg-[#ff5a12]/[0.08] px-2.5 py-1.5 text-[10px] font-semibold text-[#ffad83]"><Lock className="h-3 w-3" />Ver planos</button>
                   </div>
-                ) : emailAddress ? (
-                  <a href={`mailto:${emailAddress}`} aria-label={`Enviar e-mail para ${emailAddress}`} className="group flex items-center justify-between gap-3 rounded-xl border border-white/[0.09] bg-[#171b20] px-3.5 py-3 text-[11px] font-medium text-[#e4e6eb] transition hover:border-[#ff5a12]/35 hover:bg-[#20242a]">
-                    <span className="flex min-w-0 items-center gap-2.5"><Mail className="h-4 w-4 shrink-0 text-[#cbd0d7]" /><span className="truncate">{emailAddress}</span></span>
-                    <ArrowUpRight className="h-4 w-4 shrink-0 text-[#ff9d6c] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-                  </a>
+                ) : emailAddresses.length > 0 ? (
+                  <div className="space-y-2">
+                    {emailAddresses.map((email) => (
+                      <a key={email} href={`mailto:${email}`} aria-label={`Enviar e-mail para ${email}`} className="group flex items-center justify-between gap-3 rounded-xl border border-white/[0.09] bg-[#171b20] px-3.5 py-3 text-[11px] font-medium text-[#e4e6eb] transition hover:border-[#ff5a12]/35 hover:bg-[#20242a]">
+                        <span className="flex min-w-0 items-center gap-2.5"><Mail className="h-4 w-4 shrink-0 text-[#cbd0d7]" /><span className="truncate">{email}</span></span>
+                        <ArrowUpRight className="h-4 w-4 shrink-0 text-[#ff9d6c] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                      </a>
+                    ))}
+                  </div>
                 ) : (
                   <div className="flex items-center gap-2.5 rounded-xl bg-[#171b20] px-3.5 py-3 text-[11px] text-[#9ba1ab]"><Mail className="h-4 w-4" />E-mail não encontrado</div>
                 )}
