@@ -137,11 +137,8 @@
       "excludeFiles": "{data/**,scripts/**,supabase/**}"
     },
     "api/**/*.ts": {
-      "excludeFiles": "{data/**,scripts/**,supabase/**}"
-    },
-    "api/places-fast.ts": {
-      "maxDuration": 60,
-      "excludeFiles": "{data/**,scripts/**,supabase/**}"
+      "excludeFiles": "{data/**,scripts/**,supabase/**}",
+      "maxDuration": 60
     }
   },
   "crons": [
