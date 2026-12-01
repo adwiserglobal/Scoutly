@@ -222,11 +222,6 @@ async function enforceLoginRateLimit(req: RequestLike) {
   });
 }
 
-async function createFirebaseSession(uid: string): Promise<string> {
-  await assertFirebaseUserEnabled(uid);
-  return firebaseAdminAuth().createCustomToken(uid, { identity_pass: true });
-}
-
 function safeCredential(row: PasskeyRow) {
   return {
     id: row.credential_id,
