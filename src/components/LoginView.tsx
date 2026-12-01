@@ -376,11 +376,11 @@ export default function LoginView() {
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#ffb18c]/45 border-t-[#ffb18c]" aria-label="Loading" />
                   ) : (
                     <img
-                      src="/identity-pass-logo.svg"
+                      src="/identity-pass-logo.png"
                       alt=""
                       aria-hidden="true"
                       draggable={false}
-                      className="h-9 w-auto max-w-[150px] object-contain"
+                      className="h-10 w-auto max-w-[180px] shrink-0 object-contain"
                     />
                   )}
                 </button>
