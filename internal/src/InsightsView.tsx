@@ -272,6 +272,21 @@ export default function InsightsView() {
               </div>
             </Panel>
 
+            <Panel title="Segmentos mais procurados" subtitle="Categorias registradas em buscas no período" icon={BarChart3}>
+              <div className="insights-category-list">
+                {data.categories.map((item) => {
+                  const max = Math.max(1, ...data.categories.map((category) => category.count));
+                  return (
+                    <div className="insights-category-row" key={item.label}>
+                      <div><span>{item.label}</span><strong>{number(item.count)}</strong></div>
+                      <div className="insights-progress"><span style={{ width: String((item.count / max) * 100) + '%' }} /></div>
+                    </div>
+                  );
+                })}
+                {data.categories.length === 0 && <div className="insights-empty">Ainda não há buscas suficientes para destacar segmentos.</div>}
+              </div>
+            </Panel>
+
             <Panel title="Planos e assinaturas" subtitle="Assinaturas em situação ativa ou em período" icon={Target}>
               <div className="insights-plan-list">
                 {data.plans.length === 0 && <div className="insights-empty">Nenhuma assinatura paga nesta leitura.</div>}
@@ -329,7 +344,7 @@ export default function InsightsView() {
                 <div><strong>{number(data.agentic.foundBusinesses)}</strong><span>Empresas encontradas</span></div>
                 <div><strong>{number(data.agentic.savedBusinesses)}</strong><span>Empresas salvas</span></div>
                 <div><strong>{number(data.agentic.failed)}</strong><span>Falhas</span></div>
-                <div><strong>{number(data.demoSites.views)}</strong><span>Visualizações dos sites</span></div>
+                <div><strong>{number(data.demoSites.views)}</strong><span>Visualizações dos sites criados no período</span></div>
               </div>
               <div className="insights-note">Sites criados: {number(data.demoSites.created)} · publicados: {number(data.demoSites.published)}. Conclusão do onboarding: {percent(data.onboarding.completionPct)}.</div>
             </Panel>
