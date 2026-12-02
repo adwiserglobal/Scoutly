@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   BadgeDollarSign,
   Bell,
+  BrainCircuit,
   CheckCircle2,
   ChevronRight,
   CircleAlert,
@@ -36,6 +37,7 @@ import {
 } from './api';
 import MailView from './MailView';
 import FeedbacksView, { type FeedbackFilter } from './FeedbacksView';
+import InsightsView from './InsightsView';
 import type {
   BusinessFeedback,
   DashboardData,
@@ -50,6 +52,7 @@ import type {
 
 const NAV: Array<{ id: InternalTab; label: string; icon: any }> = [
   { id: 'dashboard', label: 'Visão geral', icon: LayoutDashboard },
+  { id: 'insights', label: 'Inteligência', icon: BrainCircuit },
   { id: 'tickets', label: 'Suporte', icon: Headphones },
   { id: 'customers', label: 'Clientes', icon: Users },
   { id: 'billing', label: 'Billing', icon: BadgeDollarSign },
@@ -789,6 +792,9 @@ export default function App() {
     if (tab === 'dashboard') {
       return <DashboardView data={bootstrap} onOpenTicket={openTicket} onOpenUser={openUser} />;
     }
+    if (tab === 'insights') {
+      return bootstrap.staff.role === 'admin' ? <InsightsView /> : null;
+    }
     if (tab === 'tickets') {
       return (
         <TicketsView
@@ -883,7 +889,7 @@ export default function App() {
         </div>
 
         <nav>
-          {NAV.map(({ id, label, icon: Icon }) => (
+          {NAV.filter(({ id }) => id !== 'insights' || bootstrap?.staff?.role === 'admin').map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               className={tab === id ? 'active' : ''}
