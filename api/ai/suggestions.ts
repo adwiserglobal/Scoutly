@@ -111,6 +111,9 @@ async function enrichInternalUserDetail(body: any, uid: string) {
 }
 
 async function handleInternalRequest(req: VercelRequest, res: VercelResponse, action: string) {
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Vary', 'Authorization, X-Scoutly-Internal-Session');
   if (action === 'internal-verify-code') {
     const result = await verifyInternalGateCode(req as any, String(req.body?.code || ''));
     return res.status(200).json(result);
