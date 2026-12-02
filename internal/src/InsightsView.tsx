@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Activity, AlertTriangle, BarChart3, BrainCircuit, CheckCircle2, ChevronDown,
   MessageCircle, RefreshCw, Send, Sparkles, Target, Users, WandSparkles,
@@ -108,6 +108,7 @@ export default function InsightsView() {
   }]);
   const [question, setQuestion] = useState('');
   const [sending, setSending] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setData(null);
@@ -127,6 +128,10 @@ export default function InsightsView() {
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [period, refreshKey]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [chat, sending]);
 
   const maxTrend = useMemo(() => {
     if (!data?.trends?.length) return 1;
@@ -376,6 +381,7 @@ export default function InsightsView() {
                 </div>
               ))}
               {sending && <div className="insights-chat-message assistant pending"><span className="insights-thinking"><i /><i /><i /></span> Cruzando os indicadores...</div>}
+              <div ref={chatEndRef} />
             </div>
             <div className="insights-chat-prompts">
               {[
