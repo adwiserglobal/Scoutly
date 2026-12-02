@@ -110,6 +110,14 @@ export default function InsightsView() {
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
+    setData(null);
+    setChat([{
+      role: 'assistant',
+      content: 'Sou a analista do Scoutly. Posso cruzar aquisição, ativação, uso dos recursos, pipeline, feedbacks e assinaturas para ajudar a decidir o que fazer a seguir. Minhas respostas usam os indicadores agregados do período selecionado.',
+    }]);
+  }, [period]);
+
+  useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError('');
