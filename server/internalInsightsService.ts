@@ -471,6 +471,7 @@ function compactContext(snapshot: Omit<InternalInsightsSnapshot, 'aiAnalysis'>) 
     agentic: snapshot.agentic,
     demoSites: snapshot.demoSites,
     onboarding: snapshot.onboarding,
+    trends: snapshot.trends,
     recommendations: snapshot.recommendations,
   };
 }
