@@ -21,7 +21,7 @@ export interface InternalInsightsSnapshot {
     active7d: number;
     active30d: number;
     activeInPeriod: number;
-    retention30dPct: number;
+    activeRate30dPct: number;
     paidUsers: number;
     paidSharePct: number;
     trialUsers: number;
@@ -107,10 +107,6 @@ function delta(current: number, previous: number): PeriodDelta {
     previous,
     changePct: previous > 0 ? Math.round(((current - previous) / previous) * 100) : null,
   };
-}
-
-function uniqueUsers(rows: Row[]): number {
-  return new Set(rows.map((row) => String(row.user_uid || '')).filter(Boolean)).size;
 }
 
 function tally(values: unknown[], minCount = 1): Array<{ label: string; count: number }> {
@@ -319,7 +315,6 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
     ...leads.map((row) => row.category),
   ], 2);
 
-  const plansCount = subscriptions.filter((row) => PAID_PLANS.has(String(row.plan || '').toLowerCase()) && ACTIVE_SUBSCRIPTION_STATUSES.has(String(row.status || '').toLowerCase())).length;
   const feedbackNow = feedback.filter(current);
   const positive = feedbackNow.filter((row) => row.rating === 'up').length;
   const negative = feedbackNow.filter((row) => row.rating === 'down').length;
@@ -344,9 +339,10 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
     : null;
   const ticketCategories = tally(ticketsNow.map((row) => row.category || 'OUTRO'));
 
-  const completedRuns = runs.filter((row) => ['completed', 'success', 'done'].includes(String(row.status || '').toLowerCase()));
-  const failedRuns = runs.filter((row) => ['failed', 'error'].includes(String(row.status || '').toLowerCase()));
-  const cancelledRuns = runs.filter((row) => String(row.status || '').toLowerCase() === 'cancelled');
+  const runsNow = runs.filter(current);
+  const completedRuns = runsNow.filter((row) => ['completed', 'success', 'done'].includes(String(row.status || '').toLowerCase()));
+  const failedRuns = runsNow.filter((row) => ['failed', 'error'].includes(String(row.status || '').toLowerCase()));
+  const cancelledRuns = runsNow.filter((row) => String(row.status || '').toLowerCase() === 'cancelled');
   const demosNow = demos.filter(current);
   const demoViews = demosNow.reduce((sum, row) => sum + Math.max(0, Number(row.views) || 0), 0);
   const publishedDemos = demosNow.filter((row) => Boolean(row.published_at)).length;
@@ -395,7 +391,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
       active7d: users7d.length,
       active30d: users30d.length,
       activeInPeriod: activeNow.size,
-      retention30dPct: pct(users30d.length, users.length),
+      activeRate30dPct: pct(users30d.length, users.length),
       paidUsers: paidUsers.size,
       paidSharePct: pct(paidUsers.size, users.length),
       trialUsers: trialUsers.size,
@@ -445,13 +441,13 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
       categories: ticketCategories.map((row) => ({ category: row.label, count: row.count })),
     },
     agentic: {
-      runs: runs.length,
+      runs: runsNow.length,
       completed: completedRuns.length,
       failed: failedRuns.length,
       cancelled: cancelledRuns.length,
       successRatePct: pct(completedRuns.length, completedRuns.length + failedRuns.length),
-      foundBusinesses: runs.reduce((sum, row) => sum + Math.max(0, Number(row.found_count) || 0), 0),
-      savedBusinesses: runs.reduce((sum, row) => sum + Math.max(0, Number(row.saved_count) || 0), 0),
+      foundBusinesses: runsNow.reduce((sum, row) => sum + Math.max(0, Number(row.found_count) || 0), 0),
+      savedBusinesses: runsNow.reduce((sum, row) => sum + Math.max(0, Number(row.saved_count) || 0), 0),
     },
     demoSites: { created: demosNow.length, published: publishedDemos, views: demoViews },
     onboarding: {
