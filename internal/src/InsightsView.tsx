@@ -52,14 +52,14 @@ interface InsightsData {
 
 const number = (value: number) => new Intl.NumberFormat('pt-BR').format(value);
 const percent = (value: number | null) => value === null ? 'Sem base' : String(value) + '%';
-const planName = (value: string) => ({ go: 'Go', pro: 'Pro', agency: 'Agency', trial: 'Trial' }[value] || value);
-const stageName = (value: string) => ({
+const planName = (value: string) => (({ go: 'Go', pro: 'Pro', agency: 'Agency', trial: 'Trial' } as Record<string, string>)[value] || value);
+const stageName = (value: string) => (({
   NOVO: 'Novo', CONTATADO: 'Contatado', EM_NEGOCIACAO: 'Em negociação',
   FECHADO: 'Fechado', PERDIDO: 'Perdido', ARQUIVADO: 'Arquivado',
-}[value] || value);
-const priorityName = (value: string) => ({
+} as Record<string, string>)[value] || value);
+const priorityName = (value: string) => (({
   high: 'Prioridade alta', medium: 'Prioridade média', low: 'Acompanhar',
-}[value] || value);
+} as Record<string, string>)[value] || value);
 
 function Metric({ label, value, detail, icon: Icon, tone = 'neutral' }: {
   label: string; value: string; detail: string; icon: any;
