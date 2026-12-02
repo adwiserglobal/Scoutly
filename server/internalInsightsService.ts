@@ -5,7 +5,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const UNLOCK_QUERY = '__scoutly_credit_business_unlock__';
 const AI_QUERY = '__scoutly_credit_ai_conversation__';
 const PAID_PLANS = new Set(['go', 'pro', 'agency']);
-const ACTIVE_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing', 'past_due']);
+const PAID_SUBSCRIPTION_STATUSES = new Set(['active']);
+const CURRENT_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing']);
 const WORKED_LEAD_STAGES = new Set(['CONTATADO', 'EM_NEGOCIACAO', 'FECHADO', 'PERDIDO']);
 
 type Row = Record<string, any>;
@@ -265,7 +266,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
 
   const paidSubscriptions = subscriptions.filter((row) =>
     PAID_PLANS.has(String(row.plan || '').toLowerCase()) &&
-    ACTIVE_SUBSCRIPTION_STATUSES.has(String(row.status || '').toLowerCase())
+    PAID_SUBSCRIPTION_STATUSES.has(String(row.status || '').toLowerCase())
   );
   const paidUsers = new Set(paidSubscriptions.map((row) => String(row.user_uid || '')).filter(Boolean));
   const planCounts = new Map<string, number>();
@@ -274,7 +275,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
     planCounts.set(plan, (planCounts.get(plan) || 0) + 1);
   }
   const plans = [...planCounts.entries()].sort((a, b) => b[1] - a[1])
-    .map(([plan, subscribers]) => ({ plan, subscribers, status: 'ativos / em período' }));
+    .map(([plan, subscribers]) => ({ plan, subscribers, status: 'ativas' }));
   const trialUsers = new Set(subscriptions
     .filter((row) => ['trial', 'free'].includes(String(row.plan || '').toLowerCase()) || String(row.status || '').toLowerCase() === 'trialing')
     .map((row) => String(row.user_uid || '')).filter(Boolean));
