@@ -300,7 +300,7 @@ export default function InsightsView() {
               </div>
             </Panel>
 
-            <Panel title="Planos e assinaturas" subtitle="Assinaturas em situação ativa ou em período" icon={Target}>
+            <Panel title="Planos e assinaturas" subtitle="Assinaturas pagas com status ativo" icon={Target}>
               <div className="insights-plan-list">
                 {data.plans.length === 0 && <div className="insights-empty">Nenhuma assinatura paga nesta leitura.</div>}
                 {data.plans.map((plan) => (
