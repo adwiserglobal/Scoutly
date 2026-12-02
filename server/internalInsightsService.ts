@@ -283,7 +283,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
     .filter((row) => String(row.status || '').toLowerCase() === 'past_due')
     .map((row) => String(row.user_uid || '')).filter(Boolean));
   const cancelAtPeriodEnd = new Set(subscriptions
-    .filter((row) => row.cancel_at_period_end === true && ACTIVE_SUBSCRIPTION_STATUSES.has(String(row.status || '').toLowerCase()))
+    .filter((row) => row.cancel_at_period_end === true && CURRENT_SUBSCRIPTION_STATUSES.has(String(row.status || '').toLowerCase()))
     .map((row) => String(row.user_uid || '')).filter(Boolean));
 
   const periodEvents = events.filter((row) => current(row));
