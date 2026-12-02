@@ -144,7 +144,7 @@ function fallbackAnalysis(data: Omit<InternalInsightsSnapshot, 'aiAnalysis'>): s
   return points.join('\n\n');
 }
 
-function buildRecommendations(data: Omit<InternalInsightsSnapshot, 'aiAnalysis'>) {
+function buildRecommendations(data: Omit<InternalInsightsSnapshot, 'aiAnalysis' | 'recommendations'>) {
   const items: InternalInsightsSnapshot['recommendations'] = [];
   if (data.agentic.runs >= 3 && data.agentic.failed / data.agentic.runs >= 0.3) {
     items.push({
