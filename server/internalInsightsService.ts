@@ -255,9 +255,9 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
   const newNow = users.filter((row) => current(row));
   const newBefore = users.filter((row) => previous(row));
   const activeNow = new Set([
-    ...events.filter(current).map((row) => String(row.user_uid || '')),
-    ...leads.filter(current).map((row) => String(row.user_uid || '')),
-    ...favorites.filter(current).map((row) => String(row.user_uid || '')),
+    ...events.filter((row) => current(row)).map((row) => String(row.user_uid || '')),
+    ...leads.filter((row) => current(row)).map((row) => String(row.user_uid || '')),
+    ...favorites.filter((row) => current(row)).map((row) => String(row.user_uid || '')),
   ].filter(Boolean));
   const engagedIds = new Set(activeNow);
   const newUserIds = new Set(newNow.map((row) => String(row.firebase_uid || '')).filter(Boolean));
@@ -285,7 +285,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
     .filter((row) => row.cancel_at_period_end === true && ACTIVE_SUBSCRIPTION_STATUSES.has(String(row.status || '').toLowerCase()))
     .map((row) => String(row.user_uid || '')).filter(Boolean));
 
-  const periodEvents = events.filter(current);
+  const periodEvents = events.filter((row) => current(row));
   const searches = periodEvents.filter((row) =>
     row.event_type === 'search' &&
     !String(row.query || '').startsWith('__scoutly_credit_')
@@ -295,7 +295,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
   const whatsapp = periodEvents.filter((row) => row.event_type === 'whatsapp_click');
   const aiEvents = periodEvents.filter((row) => row.query === AI_QUERY);
   const periodOpens = periodEvents.filter((row) => row.query === UNLOCK_QUERY);
-  const periodMessages = generatedMessages.filter(current);
+  const periodMessages = generatedMessages.filter((row) => current(row));
   const userSetFor = (rows: Row[]) => new Set(rows.map((row) => String(row.user_uid || '')).filter(Boolean));
 
   const stages = ['NOVO', 'CONTATADO', 'EM_NEGOCIACAO', 'FECHADO', 'PERDIDO', 'ARQUIVADO'];
@@ -309,7 +309,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
 
   const categories = tally(periodEvents.filter((row) => row.event_type === 'search').map((row) => row.category), 2);
 
-  const feedbackNow = feedback.filter(current);
+  const feedbackNow = feedback.filter((row) => current(row));
   const positive = feedbackNow.filter((row) => row.rating === 'up').length;
   const negative = feedbackNow.filter((row) => row.rating === 'down').length;
   const issueCounts = new Map<string, number>();
@@ -322,7 +322,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
   const issues = [...issueCounts.entries()].sort((a, b) => b[1] - a[1])
     .slice(0, 6).map(([issue, count]) => ({ issue, count }));
 
-  const ticketsNow = tickets.filter(current);
+  const ticketsNow = tickets.filter((row) => current(row));
   const openTickets = tickets.filter((row) => ['OPEN', 'IN_PROGRESS', 'WAITING_INTERNAL', 'WAITING_CUSTOMER'].includes(String(row.status || '')));
   const urgentOpen = openTickets.filter((row) => row.priority === 'URGENT' || row.priority === 'HIGH').length;
   const resolvedHours = ticketsNow
@@ -333,11 +333,11 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
     : null;
   const ticketCategories = tally(ticketsNow.map((row) => row.category || 'OUTRO'));
 
-  const runsNow = runs.filter(current);
+  const runsNow = runs.filter((row) => current(row));
   const completedRuns = runsNow.filter((row) => ['completed', 'success', 'done'].includes(String(row.status || '').toLowerCase()));
   const failedRuns = runsNow.filter((row) => ['failed', 'error'].includes(String(row.status || '').toLowerCase()));
   const cancelledRuns = runsNow.filter((row) => String(row.status || '').toLowerCase() === 'cancelled');
-  const demosNow = demos.filter(current);
+  const demosNow = demos.filter((row) => current(row));
   const demoViews = demosNow.reduce((sum, row) => sum + Math.max(0, Number(row.views) || 0), 0);
   const publishedDemos = demosNow.filter((row) => Boolean(row.published_at)).length;
   const onboardingCompleted = settings.filter((row) => Boolean(row.onboarding_completed_at)).length;
