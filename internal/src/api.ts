@@ -162,3 +162,15 @@ export async function markMailUnread(threadId: string) {
 export async function fetchMailAttachmentUrl(messageId: string, attachmentId: string): Promise<string> {
   return (await internalAction('internal-mail-attachment', { messageId, attachmentId })).url;
 }
+
+export async function fetchInternalInsights(days: 7 | 30 | 90 = 30) {
+  return internalAction('internal-insights-dashboard', { days });
+}
+
+export async function askInternalInsights(
+  message: string,
+  history: Array<{ role: 'user' | 'assistant'; content: string }>,
+  days: 7 | 30 | 90 = 30,
+): Promise<{ reply: string; generatedAt: string; windowDays: number }> {
+  return internalAction('internal-insights-chat', { message, history, days });
+}
