@@ -4,6 +4,7 @@ import type { FirebaseIdentity } from './firebaseTokenService.js';
 import { handleMailAction } from './internalMailService.js';
 import { listBusinessFeedback } from './businessFeedbackService.js';
 import { getManagedAccount, setDisabledFeatures, setManagedPlan, MANAGED_FEATURE_KEYS } from './accountAdminService.js';
+import { getInternalInsightsDashboard, askInternalInsights } from './internalInsightsService.js';
 
 type StaffRole = 'admin' | 'support' | 'viewer';
 
@@ -444,6 +445,27 @@ export async function handleInternalAction(
       metadata: { disabled, note: String(payload?.note || '').slice(0, 300) },
     });
     return { status: 200, body: await getManagedAccount(uid) };
+  }
+
+  if (action === 'internal-insights-dashboard') {
+    requireRole(staff.role, ['admin']);
+    const dashboard = await getInternalInsightsDashboard(payload?.days);
+    return { status: 200, body: dashboard };
+  }
+
+  if (action === 'internal-insights-chat') {
+    requireRole(staff.role, ['admin']);
+    const message = String(payload?.message || '').trim();
+    const result = await askInternalInsights(message, payload?.history, payload?.days);
+    await writeAudit({
+      actorUid: identity.uid,
+      actorEmail: identity.email,
+      action: 'internal.ai_insights.chat',
+      targetType: 'internal_insights',
+      targetId: 'aggregate',
+      metadata: { messageLength: message.length, windowDays: result.windowDays },
+    });
+    return { status: 200, body: result };
   }
 
   if (action === 'internal-feedback-list') {
