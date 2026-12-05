@@ -22,9 +22,9 @@ export interface InternalInsightsSnapshot {
     active7d: number;
     active30d: number;
     activeInPeriod: number;
-    activeRate30dPct: number;
+    activeRate30dPct: number | null;
     paidUsers: number;
-    paidSharePct: number;
+    paidSharePct: number | null;
     manualAccess: { total: number; expired: number; withoutEndDate: number };
     trialUsers: number;
     pastDueUsers: number;
