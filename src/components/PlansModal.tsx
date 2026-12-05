@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Clock3, X } from 'lucide-react';
 import { BillingStatus, formatBRL, SCOUTLY_PLANS } from '../lib/billing';
-import { CreditAccessStatus, createBillingPortalSession, createCheckoutSession, createGoPromoCheckoutSession } from '../services/api';
+import { CreditAccessStatus, createBillingPortalSession, createCheckoutSession, trackBillingEvent } from '../services/api';
 import { getActiveLocale } from '../i18n/language';
 
 interface PlansModalProps {
@@ -75,6 +75,10 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
     return formatResetDate(value);
   }, [creditExhausted, isMonthlyExhausted]);
 
+  useEffect(() => {
+    if (visible) void trackBillingEvent('plans_view');
+  }, [visible]);
+
   if (!visible) return null;
 
   const close = () => {
@@ -85,8 +89,6 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
 
   const isPaid = Boolean(billing.paidPlanId);
   const isActivePaid = isPaid && !billing.isExpired;
-  const isGoPromoActive = !isPaid && Date.now() < Date.parse('2026-12-01T02:59:59.999Z');
-
   const handleSelectPlan = async (plan: PlanId) => {
     if (isRedirecting) return;
     if (isActivePaid && billing.paidPlanId === plan) return;
@@ -101,9 +103,7 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
         return;
       }
       localStorage.setItem('scoutly_pending_plan', plan);
-      const checkout = plan === 'go' && isGoPromoActive
-        ? await createGoPromoCheckoutSession()
-        : await createCheckoutSession(plan);
+      const checkout = await createCheckoutSession(plan);
       window.location.assign(checkout.url);
     } catch (error: any) {
       setCheckoutError(error?.message || 'Não foi possível abrir a cobrança.');
@@ -114,7 +114,8 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
   const buttonLabel = (plan: PlanId) => {
     if (isActivePaid && billing.paidPlanId === plan) return 'Plano atual';
     if (isRedirecting && selectedPlan === plan) return isPaid ? 'Abrindo portal…' : 'Abrindo checkout…';
-    if (plan === 'go' && isGoPromoActive) return 'Garantir por R$ 9,90';
+    if (creditExhausted && !isPaid && plan === 'go') return 'Liberar 80 contatos';
+    if (creditExhausted && !isPaid && plan === 'pro') return 'Prospectar sem limite';
     return isPaid ? 'Alterar plano' : `Escolher ${SCOUTLY_PLANS[plan].name}`;
   };
 
@@ -130,27 +131,27 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
             )}
             <div>
               <h2 className="text-xl font-semibold tracking-tight text-white md:text-[22px]">
-                {creditExhausted ? 'Você está sem créditos' : 'Escolha o plano ideal'}
+                {creditExhausted ? 'Você chegou ao limite do Free' : 'Transforme prospecção em rotina comercial'}
               </h2>
               {creditExhausted ? (
                 <>
                   <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-stone-400">
                     {isMonthlyExhausted
-                      ? 'Você atingiu o limite de 25 créditos do plano Free neste mês.'
-                      : 'Você usou os 5 créditos gratuitos disponíveis para hoje.'}
+                      ? 'Você já liberou os 3 contatos completos incluídos no Free neste mês. O Go libera 80 contatos por ciclo e o Pro remove o limite.'
+                      : 'Seu limite gratuito foi atingido. Escolha um plano para continuar liberando contatos.'}
                   </p>
                   <div className="mt-2 inline-flex items-center gap-2 rounded-xl border border-[#FF5A12]/20 bg-[#FF5A12]/[0.08] px-2.5 py-1.5 text-[10px] font-medium text-[#FF9A6B]">
                     <Clock3 className="h-3.5 w-3.5" />
                     {resetAt
                       ? `Renovação em ${resetAt} no seu horário local.`
                       : isMonthlyExhausted
-                        ? 'O limite mensal renova no início do próximo mês em UTC.'
-                        : 'Os créditos diários renovam à meia-noite UTC.'}
+                        ? 'Sua franquia gratuita renova no início do próximo mês.'
+                        : 'Consulte os planos para continuar prospectando agora.'}
                   </div>
                 </>
               ) : (
                 <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-stone-500">
-                  Continue no Free ou faça upgrade quando precisar de mais prospecção, IA e recursos avançados.
+                  Escolha a capacidade de prospecção que acompanha o seu ritmo comercial. Comece com 80 contatos no Go ou trabalhe sem limite no Pro.
                 </p>
               )}
             </div>
@@ -170,33 +171,17 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
               <span className="mt-0.5 block text-sm font-semibold text-white">{billing.planName}</span>
             </div>
             <span className="text-[10px] text-stone-500">
-              {billing.plan === 'free' ? '5 créditos por dia · até 25 créditos por mês' : 'Cobrança gerenciada pela Stripe'}
+              {billing.plan === 'free' ? '3 contatos completos por mês' : 'Cobrança gerenciada pela Stripe'}
             </span>
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <article className={`flex flex-col rounded-[20px] border p-4 ${isGoPromoActive ? 'border-[#FF5A12]/50 bg-[#151311] shadow-[0_20px_60px_rgba(255,90,18,0.10)]' : 'border-white/[0.08] bg-[#111418]'}`}>
+            <article className="flex flex-col rounded-[20px] border border-white/[0.08] bg-[#111418] p-4">
               <div className="flex items-start justify-between gap-3">
                 <div><span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-stone-600">Começar</span><h3 className="mt-0.5 text-lg font-semibold text-white">Go</h3></div>
-                {isGoPromoActive && <span className="rounded-full border border-[#FF5A12]/25 bg-[#FF5A12]/[0.10] px-2 py-1 text-[8px] font-semibold uppercase tracking-wider text-[#FF8A59]">Black Friday</span>}
               </div>
               <div className="mt-3">
-                {isGoPromoActive ? (
-                  <>
-                    <div className="flex flex-wrap items-baseline gap-x-2">
-                      <span className="text-[28px] font-semibold tracking-tight text-white">{formatBRL(9.9)}</span>
-                      <span className="text-xs text-stone-600 line-through">{formatBRL(SCOUTLY_PLANS.go.monthlyPrice)}</span>
-                      <span className="text-xs text-stone-500">no primeiro mês</span>
-                    </div>
-                    <p className="mt-0.5 text-[10px] text-stone-500">Depois, {formatBRL(SCOUTLY_PLANS.go.monthlyPrice)}/mês</p>
-                    <div className="mt-3 rounded-xl border border-[#FF5A12]/20 bg-[#FF5A12]/[0.07] px-3 py-2.5">
-                      <p className="text-[11px] font-semibold text-[#FF9A6B]">+15 créditos bônus</p>
-                      <p className="mt-0.5 text-[10px] leading-relaxed text-stone-400">Para desbloquear dados de mais negócios. Oferta até 30/11.</p>
-                    </div>
-                  </>
-                ) : (
-                  <div><span className="text-[28px] font-semibold tracking-tight text-white">{formatBRL(SCOUTLY_PLANS.go.monthlyPrice)}</span><span className="ml-1 text-xs text-stone-600">/mês</span></div>
-                )}
+                <div><span className="text-[28px] font-semibold tracking-tight text-white">{formatBRL(SCOUTLY_PLANS.go.monthlyPrice)}</span><span className="ml-1 text-xs text-stone-600">/mês</span></div>
               </div>
               <div className="mt-3 flex-1 space-y-2">
                 <Feature>80 créditos de prospecção por ciclo mensal</Feature>
@@ -204,7 +189,7 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
                 <Feature>Mapa e busca de empresas na região</Feature>
                 <Feature>Recomendações inteligentes</Feature>
                 <Feature>Favoritos e pipeline comercial</Feature>
-                <Feature>1 crédito ao abrir os dados de um negócio</Feature>
+                <Feature>Dados completos de até 80 novos negócios por ciclo</Feature>
               </div>
               <button type="button" onClick={() => handleSelectPlan('go')} disabled={isRedirecting || (isActivePaid && billing.paidPlanId === 'go')} className="mt-4 w-full rounded-xl border border-white/[0.10] bg-white/[0.04] px-4 py-2.5 text-[11px] font-semibold text-stone-200 hover:bg-white/[0.07] disabled:opacity-50">
                 {buttonLabel('go')}
@@ -248,7 +233,7 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
           {checkoutError && <div className="mt-3 rounded-xl border border-rose-500/20 bg-rose-500/[0.08] px-3 py-2.5 text-[10px] font-medium text-rose-300">{checkoutError}</div>}
 
           <div className="mt-3 flex flex-col items-center gap-1.5 border-t border-white/[0.06] pt-3">
-            <p className="text-center text-[9px] text-stone-600">O plano Free permanece disponível sem cartão. Créditos gratuitos renovam à meia-noite UTC e respeitam o limite mensal.</p>
+            <p className="text-center text-[9px] text-stone-600">O Free inclui 3 contatos completos por mês, sem cartão. O Go inclui 80 contatos por ciclo; o Pro libera contatos sem limite. A cobrança é mensal e pode ser gerenciada pela Stripe.</p>
             {forceOpen && onSignOut && <button type="button" onClick={() => onSignOut()} className="text-[9px] font-medium text-stone-500 underline underline-offset-4 hover:text-white">Sair da conta</button>}
           </div>
         </div>
