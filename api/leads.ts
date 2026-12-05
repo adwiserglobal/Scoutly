@@ -42,6 +42,43 @@ const RECOMMENDATION_EVENTS = new Set([
   'whatsapp_click',
 ]);
 
+const BILLING_EVENT_QUERIES: Record<string, string> = {
+  plans_view: '__scoutly_billing_plans_view_v1__',
+  checkout_started: '__scoutly_billing_checkout_started_v1__',
+  checkout_completed: '__scoutly_billing_checkout_completed_v1__',
+  checkout_cancelled: '__scoutly_billing_checkout_cancelled_v1__',
+};
+
+async function recordBillingEvent(
+  userUid: string,
+  workspaceId: string,
+  eventName: keyof typeof BILLING_EVENT_QUERIES,
+  plan?: string | null,
+) {
+  try {
+    await appDataRequest('recommendation_events', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        user_uid: userUid,
+        workspace_id: workspaceId,
+        event_type: 'search',
+        query: BILLING_EVENT_QUERIES[eventName],
+        metadata: {
+          kind: 'billing_funnel',
+          event: eventName,
+          plan: ['go', 'pro', 'agency'].includes(String(plan || '').toLowerCase())
+            ? String(plan).toLowerCase()
+            : null,
+        },
+      }),
+    });
+  } catch (error: any) {
+    // Billing analytics must never interrupt checkout or access to the product.
+    console.warn('[Billing analytics] event could not be recorded:', error?.message || error);
+  }
+}
+
 async function getActiveRoute(userUid: string) {
   const rows = await appDataRequest<Array<{ id: string }>>(
     `visit_routes?user_uid=eq.${dbValue(userUid)}&is_active=eq.true&select=id&order=updated_at.desc&limit=1`
@@ -594,14 +631,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const access = alreadyUnlocked
         ? await getCreditStatus(identity.uid)
         : await consumeBusinessCredit(identity.uid, workspaceId, businessId);
-      const subscription = await getSubscriptionAccess(identity.uid);
-      // Never send plaintext e-mail to Free, even after a previous unlock.
-      if (String(subscription.plan).toLowerCase() === 'free') {
-        return res.status(402).json({
-          error: 'Crédito utilizado. O e-mail completo é um recurso dos planos pagos.',
-          code: 'CONTACTS_REQUIRE_PAID_PLAN',
-        });
-      }
       return res.status(200).json({
         success: true,
         business: {
@@ -626,16 +655,39 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json(await createGoBlackFridayCheckout(req, identity));
     }
 
+    if (action === 'billing-event') {
+      const eventName = String(req.body?.eventName || '');
+      if (!['plans_view', 'checkout_cancelled'].includes(eventName)) {
+        return res.status(400).json({ error: 'Evento de cobrança inválido' });
+      }
+      const requestedPlan = String(req.body?.plan || '').toLowerCase();
+      await recordBillingEvent(
+        identity.uid,
+        workspaceId,
+        eventName as 'plans_view' | 'checkout_cancelled',
+        requestedPlan,
+      );
+      return res.status(201).json({ success: true });
+    }
+
     if (action === 'create-checkout') {
       const plan = String(req.body?.plan || '').toLowerCase();
       if (!['go', 'pro', 'agency'].includes(plan)) return res.status(400).json({ error: 'Plano inválido' });
-      return res.status(200).json(await createStripeCheckout(req, identity, plan as PaidPlan));
+      const checkout = await createStripeCheckout(req, identity, plan as PaidPlan);
+      await recordBillingEvent(identity.uid, workspaceId, 'checkout_started', plan);
+      return res.status(200).json(checkout);
     }
 
     if (action === 'confirm-checkout') {
       const sessionId = String(req.body?.sessionId || '').trim();
       if (!sessionId.startsWith('cs_')) return res.status(400).json({ error: 'Sessão de checkout inválida' });
       const confirmed = await confirmStripeCheckoutSession(sessionId, identity.uid);
+      await recordBillingEvent(
+        identity.uid,
+        workspaceId,
+        'checkout_completed',
+        confirmed.subscription?.plan,
+      );
       return res.status(200).json({ success: true, subscription: confirmed.subscription });
     }
 
