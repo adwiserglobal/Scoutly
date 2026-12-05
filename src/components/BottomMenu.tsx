@@ -254,15 +254,15 @@ function BottomMenu({
             draggable={false}
           />
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-semibold leading-4 text-white">{lowCreditsRemaining} créditos restantes</div>
-            <div className="mt-1 text-[9px] leading-[14px] text-stone-500">Faça o Upgrade para ter mais créditos.</div>
+            <div className="text-[11px] font-semibold leading-4 text-white">{lowCreditsRemaining} contatos completos restantes</div>
+            <div className="mt-1 text-[9px] leading-[14px] text-stone-500">O Go libera 80 contatos completos por ciclo mensal.</div>
           </div>
         </div>
 
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.09]">
           <div
             className="h-full rounded-full bg-white transition-all"
-            style={{ width: `${Math.max(12, (lowCreditsRemaining / 5) * 100)}%` }}
+            style={{ width: `${Math.max(12, (lowCreditsRemaining / 3) * 100)}%` }}
           />
         </div>
 
@@ -271,7 +271,7 @@ function BottomMenu({
           onClick={openPlans}
           className="mt-3 flex h-9 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#ff7a2f] via-[#ff5a12] to-[#ff3d00] text-[11px] font-semibold text-white shadow-[0_8px_22px_rgba(255,90,18,0.24)] transition hover:brightness-110 active:scale-[0.98]"
         >
-          Upgrade
+          Ver planos
         </button>
       </div>
     );
