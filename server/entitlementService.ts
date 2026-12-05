@@ -422,7 +422,6 @@ export async function consumeBusinessCredit(
   }
 
   const now = new Date();
-  const day = utcDayWindow(now);
   const month = plan === 'go'
     ? validPeriod(access.current_period_start, access.current_period_end) || utcMonthWindow(now)
     : utcMonthWindow(now);
