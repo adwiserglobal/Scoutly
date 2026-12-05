@@ -111,7 +111,7 @@ function LockedBusinessModal({ business, onClose, onUpdateStatus, onToggleFavori
               <button type="button" onClick={openPlans} className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-white/[0.025] p-3.5 text-left hover:border-[#FF5A12]/25">
                 <Mail className="h-4 w-4 text-stone-500" />
                 <div className="min-w-0 flex-1"><p className="text-[10px] uppercase tracking-wide text-stone-600">E-mail</p><p className="mt-1 select-none text-xs text-stone-400 blur-[4px]">contato@empresa.com</p></div>
-                <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#FF6A26]"><Lock className="h-3.5 w-3.5" /> Pro</div>
+                <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#FF6A26]"><Lock className="h-3.5 w-3.5" /> Go ou Pro</div>
               </button>
             )}
           </div>
@@ -175,18 +175,6 @@ export default function BusinessDetailsModal(props: BusinessDetailsModalProps) {
       .catch((error: any) => {
         const code = String(error?.code || '');
 
-        if (code === 'CONTACTS_REQUIRE_PAID_PLAN') {
-          markBusinessUnlockedInSession(business.id);
-          setResolvedBusiness(normalizeUnlockedBusiness({
-            ...business,
-            contactLocked: false,
-            sealedContactToken: null,
-          } as Business));
-          setStatus('ready');
-          void refreshAccessStatus();
-          return;
-        }
-
         if (code === 'DAILY_CREDIT_LIMIT' || code === 'MONTHLY_CREDIT_LIMIT') {
           props.onClose();
           void showCreditsExhausted(code);
@@ -208,7 +196,7 @@ export default function BusinessDetailsModal(props: BusinessDetailsModalProps) {
       <div className="rounded-2xl border border-white/[0.08] bg-[#0d1013] px-8 py-7 text-center text-white shadow-2xl">
         <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-white/[0.10] border-t-[#FF5A12]" />
         <p className="mt-4 text-sm font-semibold">Abrindo {business.name}</p>
-        <p className="mt-1 text-xs text-stone-500">1 crédito é usado para visualizar este negócio.</p>
+        <p className="mt-1 text-xs text-stone-500">Liberando os dados de contato deste negócio.</p>
       </div>
     </div>
   );
