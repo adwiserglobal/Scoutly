@@ -5,7 +5,7 @@ import { DEFAULT_START, loadSavedStartLocation, resolveStartLocation } from './u
 import { ChevronDown, ChevronUp, Filter, Route, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { Business, ActiveFilters, HiringInfo, LeadStatus, NavigationTab, VisitRouteStop, VisitStatus } from './types';
 import { findPlaceForQuery, resolveCityArea, searchAddressOrCity } from './services/geocoding';
-import { checkBusinessSocials, confirmCheckoutSession, fetchBusinessJobs, placeOfBusiness, fetchUserLeads, refreshSubscriptionFromStripe, saveUserLead, saveVisitRoute, searchBusinessesByQuery } from './services/api';
+import { checkBusinessSocials, confirmCheckoutSession, fetchBusinessJobs, placeOfBusiness, fetchUserLeads, refreshSubscriptionFromStripe, saveUserLead, saveVisitRoute, searchBusinessesByQuery, trackBillingEvent } from './services/api';
 import { mapCacheService } from './services/mapCacheService';
 import { useAuth } from './context/AuthContext';
 import { getBoundsForRadius, calculateDistanceInMeters } from './utils/geoUtils';
@@ -613,6 +613,9 @@ export default function App() {
     };
 
     if (billingResult === 'cancel') {
+      const pendingPlan = localStorage.getItem('scoutly_pending_plan');
+      void trackBillingEvent('checkout_cancelled', pendingPlan);
+      localStorage.removeItem('scoutly_pending_plan');
       cleanBillingParams();
       setIsPlansOpen(true);
       return;
