@@ -78,7 +78,7 @@ export default function AIAssistantDrawer(props: AIAssistantDrawerProps) {
           <div className="max-w-sm">
             <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[#FF5A12]/20 bg-[#FF5A12]/[0.08] text-[#FF6A26]"><Lock className="h-5 w-5" /></span>
             <h3 className="mt-5 text-lg font-semibold tracking-tight">Scoutly AI é um recurso pago</h3>
-            <p className="mt-2 text-sm leading-relaxed text-stone-500">No Free você pode buscar empresas, usar seus créditos, favoritos e pipeline. O plano Go libera 10 conversas com a IA por dia.</p>
+            <p className="mt-2 text-sm leading-relaxed text-stone-500">No Free você pode buscar empresas e liberar 3 contatos completos por mês, além de usar favoritos e pipeline. O Go libera 80 contatos por ciclo e 10 conversas com a Scoutly AI por dia.</p>
             <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('scoutly-open-plans'))} className="mt-6 rounded-xl bg-[#FF5A12] px-5 py-3 text-xs font-semibold text-white hover:bg-[#ff6a27]">Ver planos</button>
           </div>
         )}
