@@ -43,6 +43,7 @@ const AI_CONVERSATION_LEDGER_QUERY = '__scoutly_credit_ai_conversation__';
 const GO_PROMO_BONUS_GRANT_QUERY = '__scoutly_go_black_friday_bonus_grant_v1__';
 const GO_PROMO_BONUS_USE_QUERY = '__scoutly_go_black_friday_bonus_unlock_v1__';
 const GO_PROMO_BONUS_CREDITS = 15;
+const FREE_MONTHLY_CONTACT_LIMIT = 3;
 
 function httpError(message: string, statusCode: number, code: string): never {
   throw Object.assign(new Error(message), { statusCode, code });
@@ -337,26 +338,22 @@ async function computeCreditStatus(userUid: string): Promise<CreditStatus> {
     };
   }
 
-  const [dailyUsed, monthlyUsed] = await Promise.all([
-    countLedgerEvents(userUid, BUSINESS_UNLOCK_LEDGER_QUERY, day.start, day.end),
-    countLedgerEvents(userUid, BUSINESS_UNLOCK_LEDGER_QUERY, calendarMonth.start, calendarMonth.end),
-  ]);
-  const dailyRemaining = Math.max(0, 5 - dailyUsed);
-  const monthlyRemaining = Math.max(0, 25 - monthlyUsed);
+  const monthlyUsed = await countLedgerEvents(userUid, BUSINESS_UNLOCK_LEDGER_QUERY, calendarMonth.start, calendarMonth.end);
+  const monthlyRemaining = Math.max(0, FREE_MONTHLY_CONTACT_LIMIT - monthlyUsed);
 
   return {
     plan: 'free',
     isFree: true,
     isUnlimited: false,
     isDeveloper: false,
-    remaining: Math.min(dailyRemaining, monthlyRemaining),
-    dailyRemaining,
-    dailyLimit: 5,
+    remaining: monthlyRemaining,
+    dailyRemaining: null,
+    dailyLimit: null,
     monthlyRemaining,
-    monthlyLimit: 25,
+    monthlyLimit: FREE_MONTHLY_CONTACT_LIMIT,
     monthlyUsed,
-    dailyUsed,
-    resetsAt: day.end.toISOString(),
+    dailyUsed: 0,
+    resetsAt: null,
     monthlyResetsAt: calendarMonth.end.toISOString(),
     aiDailyLimit: 0,
     aiDailyUsed: 0,
@@ -376,11 +373,9 @@ export async function hasBusinessUnlockAccess(
   if (plan === 'pro' || plan === 'agency') return true;
 
   const now = new Date();
-  const day = utcDayWindow(now);
-  const month = plan === 'go'
+  const window = plan === 'go'
     ? validPeriod(access.current_period_start, access.current_period_end) || utcMonthWindow(now)
     : utcMonthWindow(now);
-  const window = plan === 'free' ? day : month;
 
   const rows = await appDataRequest<Array<{ id: string }>>(
     `recommendation_events?user_uid=eq.${dbValue(userUid)}` +
@@ -473,32 +468,16 @@ export async function consumeBusinessCredit(
     ledgerQuery: BUSINESS_UNLOCK_LEDGER_QUERY,
     businessId,
     metadata: { plan: 'free', source: 'business_open' },
-    windows: [
-      {
-        start: day.start,
-        end: day.end,
-        limit: 5,
-        code: 'DAILY_CREDIT_LIMIT',
-        message: 'Seus 5 créditos gratuitos de hoje acabaram.',
-      },
-      {
-        start: month.start,
-        end: month.end,
-        limit: 25,
-        code: 'MONTHLY_CREDIT_LIMIT',
-        message: 'Você atingiu o limite de 25 créditos gratuitos deste mês.',
-      },
-    ],
+    windows: [{
+      start: month.start,
+      end: month.end,
+      limit: FREE_MONTHLY_CONTACT_LIMIT,
+      code: 'MONTHLY_CREDIT_LIMIT',
+      message: 'Você liberou os 3 contatos gratuitos deste mês. Escolha o Scoutly Go para continuar com 80 contatos por ciclo.',
+    }],
   });
 
-  // The click is valid and the credit has already been consumed, but Free must
-  // never receive the plaintext paid email from /api/leads. The client treats
-  // this code as a successful Free open using the already-safe business data.
-  httpError(
-    'Crédito utilizado. O e-mail completo é um recurso dos planos pagos.',
-    402,
-    'CONTACTS_REQUIRE_PAID_PLAN',
-  );
+  return getCreditStatus(userUid);
 }
 
 export async function consumeAiConversation(userUid: string, workspaceId: string) {
