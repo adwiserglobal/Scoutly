@@ -233,6 +233,19 @@ export async function unlockBusinessContact(business: any): Promise<{ business: 
   return { business: data.business, access: data.access };
 }
 
+export async function trackBillingEvent(
+  eventName: 'plans_view' | 'checkout_cancelled',
+  plan?: string | null,
+): Promise<void> {
+  try {
+    const response = await appDataAction('billing-event', { eventName, plan });
+    if (!response.ok) throw new Error('Não foi possível registrar o evento de cobrança.');
+  } catch (error) {
+    // Analytics are best-effort and must not block the product or checkout.
+    console.warn('[Scoutly Billing] Could not track event:', error);
+  }
+}
+
 export async function saveUserLead(
   businessId: string,
   status?: string,
