@@ -3,6 +3,12 @@ import { generateText } from './llmChain.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const AI_QUERY = '__scoutly_credit_ai_conversation__';
+const BILLING_EVENT_QUERIES = {
+  plansViewed: '__scoutly_billing_plans_view_v1__',
+  checkoutStarted: '__scoutly_billing_checkout_started_v1__',
+  checkoutCompleted: '__scoutly_billing_checkout_completed_v1__',
+  checkoutCancelled: '__scoutly_billing_checkout_cancelled_v1__',
+} as const;
 const PAID_PLANS = new Set(['go', 'pro', 'agency']);
 const PAID_SUBSCRIPTION_STATUSES = new Set(['active']);
 const CURRENT_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing']);
@@ -48,6 +54,18 @@ export interface InternalInsightsSnapshot {
   };
   funnel: Array<{ stage: string; users: number; sharePct: number | null }>;
   plans: Array<{ plan: string; subscribers: number; status: string }>;
+  billingFunnel: {
+    plansViewed: number;
+    planViewUsers: number;
+    checkoutStarted: number;
+    checkoutUsers: number;
+    checkoutCompleted: number;
+    completedUsers: number;
+    checkoutCancelled: number;
+    cancelledUsers: number;
+    viewToCheckoutPct: number | null;
+    checkoutToPaidPct: number | null;
+  };
   pipeline: {
     total: number;
     worked: number;
@@ -224,7 +242,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
   const specs: Array<[string, string]> = [
     ['Usuários', 'app_users?select=firebase_uid,created_at&limit=1000'],
     ['Assinaturas', 'subscriptions?select=user_uid,provider,provider_customer_id,provider_subscription_id,plan,status,created_at,current_period_end,cancel_at_period_end&limit=3000'],
-    ['Eventos de produto', 'recommendation_events?created_at=gte.' + since + '&select=user_uid,event_type,query,category,created_at&order=created_at.desc&limit=20000'],
+    ['Eventos de produto', 'recommendation_events?created_at=gte.' + since + '&select=user_uid,event_type,query,category,metadata,created_at&order=created_at.desc&limit=20000'],
     ['Aberturas de negócios', 'recent_businesses?viewed_at=gte.' + since + '&select=user_uid,viewed_at&order=viewed_at.desc&limit=20000'],
     ['Pipeline', 'user_leads?select=user_uid,status,created_at,updated_at,category:business_snapshot->>category,website:business_snapshot->>website&limit=12000'],
     ['Favoritos', 'favorites?created_at=gte.' + since + '&select=user_uid,category,created_at&limit=12000'],
@@ -311,7 +329,8 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
   const periodEvents = events.filter((row) => current(row));
   const searches = periodEvents.filter((row) =>
     row.event_type === 'search' &&
-    !String(row.query || '').startsWith('__scoutly_credit_')
+    !String(row.query || '').startsWith('__scoutly_credit_') &&
+    !String(row.query || '').startsWith('__scoutly_billing_')
   );
   const pipelineAdds = periodEvents.filter((row) => row.event_type === 'pipeline_add');
   const favoriteAdds = periodEvents.filter((row) => row.event_type === 'favorite_add');
@@ -320,6 +339,25 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
   const periodOpens = opens.filter((row) => current(row, 'viewed_at'));
   const periodMessages = generatedMessages.filter((row) => current(row));
   const userSetFor = (rows: Row[]) => new Set(rows.map((row) => String(row.user_uid || '')).filter(Boolean));
+  const billingEventRows = (query: string) => periodEvents.filter((row) =>
+    row.event_type === 'search' && row.query === query
+  );
+  const planViews = billingEventRows(BILLING_EVENT_QUERIES.plansViewed);
+  const checkoutStarts = billingEventRows(BILLING_EVENT_QUERIES.checkoutStarted);
+  const checkoutCompletions = billingEventRows(BILLING_EVENT_QUERIES.checkoutCompleted);
+  const checkoutCancellations = billingEventRows(BILLING_EVENT_QUERIES.checkoutCancelled);
+  const billingFunnel = {
+    plansViewed: planViews.length,
+    planViewUsers: userSetFor(planViews).size,
+    checkoutStarted: checkoutStarts.length,
+    checkoutUsers: userSetFor(checkoutStarts).size,
+    checkoutCompleted: checkoutCompletions.length,
+    completedUsers: userSetFor(checkoutCompletions).size,
+    checkoutCancelled: checkoutCancellations.length,
+    cancelledUsers: userSetFor(checkoutCancellations).size,
+    viewToCheckoutPct: pct(userSetFor(checkoutStarts).size, userSetFor(planViews).size),
+    checkoutToPaidPct: pct(userSetFor(checkoutCompletions).size, userSetFor(checkoutStarts).size),
+  };
 
   const stages = ['NOVO', 'CONTATADO', 'EM_NEGOCIACAO', 'FECHADO', 'PERDIDO', 'ARQUIVADO'];
   const leadStages = stages.map((status) => ({
@@ -330,7 +368,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
   const wonLeads = leads.filter((row) => row.status === 'FECHADO');
   const withoutWebsite = leads.filter((row) => !String(row.website || '').trim()).length;
 
-  const categories = tally(periodEvents.filter((row) => row.event_type === 'search').map((row) => row.category), 2);
+  const categories = tally(searches.map((row) => row.category), 2);
 
   const feedbackNow = feedback.filter((row) => current(row));
   const positive = feedbackNow.filter((row) => row.rating === 'up').length;
@@ -435,6 +473,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
     },
     funnel,
     plans,
+    billingFunnel,
     pipeline: {
       total: leads.length,
       worked: workedLeads.length,
@@ -488,6 +527,7 @@ function compactContext(snapshot: Omit<InternalInsightsSnapshot, 'aiAnalysis'>) 
     adoption: snapshot.adoption,
     funnel: snapshot.funnel,
     plans: snapshot.plans,
+    billingFunnel: snapshot.billingFunnel,
     pipeline: snapshot.pipeline,
     categories: snapshot.categories,
     feedback: snapshot.feedback,
