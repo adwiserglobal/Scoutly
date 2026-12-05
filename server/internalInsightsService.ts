@@ -25,6 +25,7 @@ export interface InternalInsightsSnapshot {
     activeRate30dPct: number;
     paidUsers: number;
     paidSharePct: number;
+    manualAccess: { total: number; expired: number; withoutEndDate: number };
     trialUsers: number;
     pastDueUsers: number;
     cancelAtPeriodEnd: number;
@@ -218,13 +219,14 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
   const now = Date.now();
   const start = now - days * DAY_MS;
   const previousStart = start - days * DAY_MS;
-  const since = dbValue(new Date(previousStart).toISOString());
+  const since = dbValue(new Date(Math.min(previousStart, now - 30 * DAY_MS)).toISOString());
   const missing: string[] = [];
 
   const specs: Array<[string, string]> = [
     ['Usuários', 'app_users?select=firebase_uid,created_at,last_seen_at&limit=1000'],
-    ['Assinaturas', 'subscriptions?select=user_uid,plan,status,created_at,cancel_at_period_end&limit=3000'],
+    ['Assinaturas', 'subscriptions?select=user_uid,provider,provider_customer_id,provider_subscription_id,plan,status,created_at,current_period_end,cancel_at_period_end&limit=3000'],
     ['Eventos de produto', 'recommendation_events?created_at=gte.' + since + '&select=user_uid,event_type,query,category,created_at&order=created_at.desc&limit=20000'],
+    ['Aberturas de negócios', 'recent_businesses?viewed_at=gte.' + since + '&select=user_uid,viewed_at&order=viewed_at.desc&limit=20000'],
     ['Pipeline', 'user_leads?select=user_uid,status,created_at,updated_at,category:business_snapshot->>category,website:business_snapshot->>website&limit=12000'],
     ['Favoritos', 'favorites?created_at=gte.' + since + '&select=user_uid,category,created_at&limit=12000'],
     ['Mensagens geradas', 'generated_messages?created_at=gte.' + since + '&select=user_uid,created_at,source,model&limit=12000'],
@@ -240,6 +242,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
   const users = byName.get('Usuários') || [];
   const subscriptions = byName.get('Assinaturas') || [];
   const events = byName.get('Eventos de produto') || [];
+  const opens = byName.get('Aberturas de negócios') || [];
   const leads = byName.get('Pipeline') || [];
   const favorites = byName.get('Favoritos') || [];
   const generatedMessages = byName.get('Mensagens geradas') || [];
@@ -251,24 +254,40 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
 
   const current = (row: Row, field = 'created_at') => inRange(row[field], start, now + 1);
   const previous = (row: Row, field = 'created_at') => inRange(row[field], previousStart, start);
-  const users7d = users.filter((row) => asDate(row.last_seen_at) >= now - 7 * DAY_MS);
-  const users30d = users.filter((row) => asDate(row.last_seen_at) >= now - 30 * DAY_MS);
+  const activeUsersSince = (earliest: number) => new Set([
+    ...events.filter((row) => asDate(row.created_at) >= earliest).map((row) => String(row.user_uid || '')),
+    ...opens.filter((row) => asDate(row.viewed_at) >= earliest).map((row) => String(row.user_uid || '')),
+    ...leads.filter((row) => Math.max(asDate(row.created_at), asDate(row.updated_at)) >= earliest).map((row) => String(row.user_uid || '')),
+    ...favorites.filter((row) => asDate(row.created_at) >= earliest).map((row) => String(row.user_uid || '')),
+  ].filter(Boolean));
+  const active7dUsers = activeUsersSince(now - 7 * DAY_MS);
+  const active30dUsers = activeUsersSince(now - 30 * DAY_MS);
   const newNow = users.filter((row) => current(row));
   const newBefore = users.filter((row) => previous(row));
-  const activeNow = new Set([
-    ...events.filter((row) => current(row)).map((row) => String(row.user_uid || '')),
-    ...leads.filter((row) => current(row)).map((row) => String(row.user_uid || '')),
-    ...favorites.filter((row) => current(row)).map((row) => String(row.user_uid || '')),
-  ].filter(Boolean));
+  const activeNow = activeUsersSince(start);
   const engagedIds = new Set(activeNow);
   const newUserIds = new Set(newNow.map((row) => String(row.firebase_uid || '')).filter(Boolean));
   const activatedNew = [...newUserIds].filter((uid) => engagedIds.has(uid)).length;
 
   const paidSubscriptions = subscriptions.filter((row) =>
     PAID_PLANS.has(String(row.plan || '').toLowerCase()) &&
+    String(row.provider || '').toLowerCase() === 'stripe' &&
+    Boolean(String(row.provider_subscription_id || '').trim()) &&
     PAID_SUBSCRIPTION_STATUSES.has(String(row.status || '').toLowerCase())
   );
   const paidUsers = new Set(paidSubscriptions.map((row) => String(row.user_uid || '')).filter(Boolean));
+  const manualPaidGrants = subscriptions.filter((row) =>
+    PAID_PLANS.has(String(row.plan || '').toLowerCase()) &&
+    String(row.provider || '').toLowerCase() === 'manual'
+  );
+  const manualAccess = {
+    total: new Set(manualPaidGrants.map((row) => String(row.user_uid || '')).filter(Boolean)).size,
+    expired: new Set(manualPaidGrants.filter((row) =>
+      asDate(row.current_period_end) > 0 && asDate(row.current_period_end) < now
+    ).map((row) => String(row.user_uid || '')).filter(Boolean)).size,
+    withoutEndDate: new Set(manualPaidGrants.filter((row) => !asDate(row.current_period_end))
+      .map((row) => String(row.user_uid || '')).filter(Boolean)).size,
+  };
   const planCounts = new Map<string, number>();
   for (const row of paidSubscriptions) {
     const plan = String(row.plan || 'outro').toLowerCase();
@@ -277,13 +296,17 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
   const plans = [...planCounts.entries()].sort((a, b) => b[1] - a[1])
     .map(([plan, subscribers]) => ({ plan, subscribers, status: 'ativas' }));
   const trialUsers = new Set(subscriptions
-    .filter((row) => ['trial', 'free'].includes(String(row.plan || '').toLowerCase()) || String(row.status || '').toLowerCase() === 'trialing')
+    .filter((row) => ['trial', 'free'].includes(String(row.plan || '').toLowerCase()) ||
+      (String(row.provider || '').toLowerCase() === 'stripe' && String(row.status || '').toLowerCase() === 'trialing'))
     .map((row) => String(row.user_uid || '')).filter(Boolean));
   const pastDueUsers = new Set(subscriptions
-    .filter((row) => String(row.status || '').toLowerCase() === 'past_due')
+    .filter((row) => String(row.provider || '').toLowerCase() === 'stripe' &&
+      String(row.status || '').toLowerCase() === 'past_due')
     .map((row) => String(row.user_uid || '')).filter(Boolean));
   const cancelAtPeriodEnd = new Set(subscriptions
-    .filter((row) => row.cancel_at_period_end === true && CURRENT_SUBSCRIPTION_STATUSES.has(String(row.status || '').toLowerCase()))
+    .filter((row) => String(row.provider || '').toLowerCase() === 'stripe' &&
+      row.cancel_at_period_end === true &&
+      CURRENT_SUBSCRIPTION_STATUSES.has(String(row.status || '').toLowerCase()))
     .map((row) => String(row.user_uid || '')).filter(Boolean));
 
   const periodEvents = events.filter((row) => current(row));
@@ -295,7 +318,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
   const favoriteAdds = periodEvents.filter((row) => row.event_type === 'favorite_add');
   const whatsapp = periodEvents.filter((row) => row.event_type === 'whatsapp_click');
   const aiEvents = periodEvents.filter((row) => row.query === AI_QUERY);
-  const periodOpens = periodEvents.filter((row) => row.query === UNLOCK_QUERY);
+  const periodOpens = opens.filter((row) => current(row, 'viewed_at'));
   const periodMessages = generatedMessages.filter((row) => current(row));
   const userSetFor = (rows: Row[]) => new Set(rows.map((row) => String(row.user_uid || '')).filter(Boolean));
 
@@ -383,12 +406,13 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
     overview: {
       totalUsers: users.length,
       newUsers: delta(newNow.length, newBefore.length),
-      active7d: users7d.length,
-      active30d: users30d.length,
+      active7d: active7dUsers.size,
+      active30d: active30dUsers.size,
       activeInPeriod: activeNow.size,
-      activeRate30dPct: pct(users30d.length, users.length),
+      activeRate30dPct: pct(active30dUsers.size, users.length),
       paidUsers: paidUsers.size,
       paidSharePct: pct(paidUsers.size, users.length),
+      manualAccess,
       trialUsers: trialUsers.size,
       pastDueUsers: pastDueUsers.size,
       cancelAtPeriodEnd: cancelAtPeriodEnd.size,
