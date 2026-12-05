@@ -18,8 +18,8 @@ export type FlashPromoStatus = {
   firstMonthOnly: true;
   reason:
     | 'active'
-    | 'waiting_for_first_five'
-    | 'missed_first_five'
+    | 'waiting_for_first_two'
+    | 'missed_offer_threshold'
     | 'expired'
     | 'not_free'
     | 'prior_pro'
@@ -255,8 +255,8 @@ export async function getFlashPromoStatus(userUid: string, workspaceId: string) 
     );
   }
 
-  if (access.monthlyUsed < 5) return inactiveStatus('waiting_for_first_five');
-  if (access.monthlyUsed > 5) return inactiveStatus('missed_first_five');
+  if (access.monthlyUsed < 2) return inactiveStatus('waiting_for_first_two');
+  if (access.monthlyUsed > 2) return inactiveStatus('missed_offer_threshold');
 
   if (await hasPurchasedProBefore(userUid)) return inactiveStatus('prior_pro');
 
@@ -383,6 +383,28 @@ export async function createFlashPromoCheckout(options: {
   });
 
   if (!session?.url) httpError('A Stripe não retornou uma URL de checkout.', 502, 'FLASH_PROMO_CHECKOUT_FAILED');
+
+  try {
+    await appDataRequest('recommendation_events', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        user_uid: options.userUid,
+        workspace_id: options.workspaceId,
+        event_type: 'search',
+        query: '__scoutly_billing_checkout_started_v1__',
+        metadata: {
+          kind: 'billing_funnel',
+          event: 'checkout_started',
+          plan: 'pro',
+          offer: 'flash_promo',
+          offer_price_cents: promo.offerPriceCents,
+        },
+      }),
+    });
+  } catch (error: any) {
+    console.warn('[Flash Promo] Checkout analytics could not be recorded:', error?.message || error);
+  }
 
   return {
     id: String(session.id || ''),
