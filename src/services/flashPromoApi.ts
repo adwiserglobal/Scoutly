@@ -10,8 +10,8 @@ export type FlashPromoStatus = {
   firstMonthOnly: true;
   reason:
     | 'active'
-    | 'waiting_for_first_five'
-    | 'missed_first_five'
+    | 'waiting_for_first_two'
+    | 'missed_offer_threshold'
     | 'expired'
     | 'not_free'
     | 'prior_pro'
