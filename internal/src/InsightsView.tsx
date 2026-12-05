@@ -27,6 +27,13 @@ interface InsightsData {
   };
   funnel: Array<{ stage: string; users: number; sharePct: number | null }>;
   plans: Array<{ plan: string; subscribers: number; status: string }>;
+  billingFunnel: {
+    plansViewed: number; planViewUsers: number;
+    checkoutStarted: number; checkoutUsers: number;
+    checkoutCompleted: number; completedUsers: number;
+    checkoutCancelled: number; cancelledUsers: number;
+    viewToCheckoutPct: number | null; checkoutToPaidPct: number | null;
+  };
   pipeline: {
     total: number; worked: number; won: number; conversionPct: number | null;
     withoutWebsite: number; stages: Array<{ status: string; count: number }>;
@@ -319,6 +326,20 @@ export default function InsightsView() {
               <div className="insights-note">
                 Existem {number(data.overview.manualAccess.total)} concessões manuais de planos pagos, das quais {number(data.overview.manualAccess.expired)} têm período encerrado e {number(data.overview.manualAccess.withoutEndDate)} não têm data de término. Elas não entram na contagem de clientes pagantes.
                 O banco não registra valores monetários confiáveis para todas as assinaturas; esta visão não estima MRR nem faturamento.
+              </div>
+            </Panel>
+
+            <Panel title="Funil de vendas" subtitle="Da visualização dos planos à confirmação do pagamento" icon={Target}>
+              <div className="insights-feature-grid">
+                <div><strong>{number(data.billingFunnel.plansViewed)}</strong><span>Visualizações de planos</span><small>{number(data.billingFunnel.planViewUsers)} clientes</small></div>
+                <div><strong>{number(data.billingFunnel.checkoutStarted)}</strong><span>Checkouts iniciados</span><small>{number(data.billingFunnel.checkoutUsers)} clientes</small></div>
+                <div><strong>{number(data.billingFunnel.checkoutCompleted)}</strong><span>Checkouts confirmados</span><small>{number(data.billingFunnel.completedUsers)} clientes</small></div>
+                <div><strong>{percent(data.billingFunnel.viewToCheckoutPct)}</strong><span>Planos para checkout</span></div>
+                <div><strong>{percent(data.billingFunnel.checkoutToPaidPct)}</strong><span>Checkout para confirmação</span></div>
+                <div><strong>{number(data.billingFunnel.checkoutCancelled)}</strong><span>Checkouts cancelados</span><small>{number(data.billingFunnel.cancelledUsers)} clientes</small></div>
+              </div>
+              <div className="insights-note">
+                Visualizações contam quando a tela de planos abre. Checkouts iniciados contam quando a Stripe cria a sessão. A confirmação é registrada quando o usuário retorna autenticado ao Scoutly; por isso, pode ficar abaixo do número real de pagamentos até a conciliação com a Stripe.
               </div>
             </Panel>
 
