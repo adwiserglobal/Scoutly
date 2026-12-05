@@ -39,6 +39,7 @@ export type CreditStatus = {
 // migration before credit enforcement can work.
 const LEDGER_EVENT_TYPE = 'search';
 const BUSINESS_UNLOCK_LEDGER_QUERY = '__scoutly_credit_business_unlock__';
+const FREE_CONTACT_UNLOCK_LEDGER_QUERY = '__scoutly_credit_free_contact_unlock_v1__';
 const AI_CONVERSATION_LEDGER_QUERY = '__scoutly_credit_ai_conversation__';
 const GO_PROMO_BONUS_GRANT_QUERY = '__scoutly_go_black_friday_bonus_grant_v1__';
 const GO_PROMO_BONUS_USE_QUERY = '__scoutly_go_black_friday_bonus_unlock_v1__';
@@ -338,7 +339,7 @@ async function computeCreditStatus(userUid: string): Promise<CreditStatus> {
     };
   }
 
-  const monthlyUsed = await countLedgerEvents(userUid, BUSINESS_UNLOCK_LEDGER_QUERY, calendarMonth.start, calendarMonth.end);
+  const monthlyUsed = await countLedgerEvents(userUid, FREE_CONTACT_UNLOCK_LEDGER_QUERY, calendarMonth.start, calendarMonth.end);
   const monthlyRemaining = Math.max(0, FREE_MONTHLY_CONTACT_LIMIT - monthlyUsed);
 
   return {
@@ -376,11 +377,14 @@ export async function hasBusinessUnlockAccess(
   const window = plan === 'go'
     ? validPeriod(access.current_period_start, access.current_period_end) || utcMonthWindow(now)
     : utcMonthWindow(now);
+  const unlockLedgerQuery = plan === 'free'
+    ? FREE_CONTACT_UNLOCK_LEDGER_QUERY
+    : BUSINESS_UNLOCK_LEDGER_QUERY;
 
   const rows = await appDataRequest<Array<{ id: string }>>(
     `recommendation_events?user_uid=eq.${dbValue(userUid)}` +
       `&event_type=eq.${dbValue(LEDGER_EVENT_TYPE)}` +
-      `&query=eq.${dbValue(BUSINESS_UNLOCK_LEDGER_QUERY)}` +
+      `&query=eq.${dbValue(unlockLedgerQuery)}` +
       `&business_id=eq.${dbValue(businessId)}` +
       `&created_at=gte.${dbValue(window.start.toISOString())}` +
       `&created_at=lt.${dbValue(window.end.toISOString())}` +
@@ -465,9 +469,9 @@ export async function consumeBusinessCredit(
   await reserveLimitedEvent({
     userUid,
     workspaceId,
-    ledgerQuery: BUSINESS_UNLOCK_LEDGER_QUERY,
+    ledgerQuery: FREE_CONTACT_UNLOCK_LEDGER_QUERY,
     businessId,
-    metadata: { plan: 'free', source: 'business_open' },
+    metadata: { plan: 'free', source: 'business_open', allowance_version: 1 },
     windows: [{
       start: month.start,
       end: month.end,
