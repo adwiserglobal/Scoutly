@@ -40,6 +40,7 @@ export type CreditStatus = {
 const LEDGER_EVENT_TYPE = 'search';
 const BUSINESS_UNLOCK_LEDGER_QUERY = '__scoutly_credit_business_unlock__';
 const FREE_CONTACT_UNLOCK_LEDGER_QUERY = '__scoutly_credit_free_contact_unlock_v1__';
+const GO_CONTACT_UNLOCK_LEDGER_QUERY = '__scoutly_credit_go_contact_unlock_v1__';
 const AI_CONVERSATION_LEDGER_QUERY = '__scoutly_credit_ai_conversation__';
 const GO_PROMO_BONUS_GRANT_QUERY = '__scoutly_go_black_friday_bonus_grant_v1__';
 const GO_PROMO_BONUS_USE_QUERY = '__scoutly_go_black_friday_bonus_unlock_v1__';
@@ -308,7 +309,7 @@ async function computeCreditStatus(userUid: string): Promise<CreditStatus> {
   if (plan === 'go') {
     const month = billingPeriod || calendarMonth;
     const [monthlyUsed, aiDailyUsed, bonus] = await Promise.all([
-      countLedgerEvents(userUid, BUSINESS_UNLOCK_LEDGER_QUERY, month.start, month.end),
+      countLedgerEvents(userUid, GO_CONTACT_UNLOCK_LEDGER_QUERY, month.start, month.end),
       countLedgerEvents(userUid, AI_CONVERSATION_LEDGER_QUERY, day.start, day.end),
       getGoPromoBonusCounts(userUid),
     ]);
@@ -379,7 +380,9 @@ export async function hasBusinessUnlockAccess(
     : utcMonthWindow(now);
   const unlockLedgerQuery = plan === 'free'
     ? FREE_CONTACT_UNLOCK_LEDGER_QUERY
-    : BUSINESS_UNLOCK_LEDGER_QUERY;
+    : plan === 'go'
+      ? GO_CONTACT_UNLOCK_LEDGER_QUERY
+      : BUSINESS_UNLOCK_LEDGER_QUERY;
 
   const rows = await appDataRequest<Array<{ id: string }>>(
     `recommendation_events?user_uid=eq.${dbValue(userUid)}` +
@@ -425,14 +428,14 @@ export async function consumeBusinessCredit(
     : utcMonthWindow(now);
 
   if (plan === 'go') {
-    const monthlyUsed = await countLedgerEvents(userUid, BUSINESS_UNLOCK_LEDGER_QUERY, month.start, month.end);
+    const monthlyUsed = await countLedgerEvents(userUid, GO_CONTACT_UNLOCK_LEDGER_QUERY, month.start, month.end);
     if (monthlyUsed < 80) {
       await reserveLimitedEvent({
         userUid,
         workspaceId,
-        ledgerQuery: BUSINESS_UNLOCK_LEDGER_QUERY,
+        ledgerQuery: GO_CONTACT_UNLOCK_LEDGER_QUERY,
         businessId,
-        metadata: { plan: 'go', source: 'business_open' },
+        metadata: { plan: 'go', source: 'business_open', allowance_version: 1 },
         windows: [{
           start: month.start,
           end: month.end,
