@@ -3,6 +3,7 @@ import { Check, Clock3, X } from 'lucide-react';
 import { BillingStatus, formatBRL, SCOUTLY_PLANS } from '../lib/billing';
 import { CreditAccessStatus, createBillingPortalSession, createCheckoutSession, trackBillingEvent } from '../services/api';
 import { getActiveLocale } from '../i18n/language';
+import { createFlashPromoCheckout, fetchFlashPromoStatus, type FlashPromoStatus } from '../services/flashPromoApi';
 
 interface PlansModalProps {
   open: boolean;
@@ -45,6 +46,7 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [eventOpen, setEventOpen] = useState(false);
   const [creditExhausted, setCreditExhausted] = useState<CreditExhaustedDetail | null>(null);
+  const [flashPromo, setFlashPromo] = useState<FlashPromoStatus | null>(null);
 
   useEffect(() => {
     const showPlans = () => {
@@ -79,6 +81,23 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
     if (visible) void trackBillingEvent('plans_view');
   }, [visible]);
 
+  useEffect(() => {
+    if (!visible || billing.plan !== 'free') {
+      setFlashPromo(null);
+      return;
+    }
+    let cancelled = false;
+    fetchFlashPromoStatus()
+      .then((promo) => { if (!cancelled) setFlashPromo(promo); })
+      .catch((error) => {
+        if (!cancelled) {
+          setFlashPromo(null);
+          console.warn('[Scoutly Plans] Flash Promo unavailable:', error);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [visible, billing.plan]);
+
   if (!visible) return null;
 
   const close = () => {
@@ -103,7 +122,9 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
         return;
       }
       localStorage.setItem('scoutly_pending_plan', plan);
-      const checkout = await createCheckoutSession(plan);
+      const checkout = plan === 'pro' && flashPromo?.active
+        ? await createFlashPromoCheckout()
+        : await createCheckoutSession(plan);
       window.location.assign(checkout.url);
     } catch (error: any) {
       setCheckoutError(error?.message || 'Não foi possível abrir a cobrança.');
@@ -113,6 +134,7 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
 
   const buttonLabel = (plan: PlanId) => {
     if (isActivePaid && billing.paidPlanId === plan) return 'Plano atual';
+    if (plan === 'pro' && !isPaid && flashPromo?.active) return 'Ativar Pro com desconto';
     if (isRedirecting && selectedPlan === plan) return isPaid ? 'Abrindo portal…' : 'Abrindo checkout…';
     if (creditExhausted && !isPaid && plan === 'go') return 'Liberar 80 contatos';
     if (creditExhausted && !isPaid && plan === 'pro') return 'Prospectar sem limite';
@@ -198,8 +220,15 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
 
             <article className="relative flex flex-col overflow-hidden rounded-[20px] border border-[#FF5A12]/45 bg-[#131517] p-4 shadow-[0_20px_60px_rgba(255,90,18,0.08)]">
               <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#FF5A12] to-transparent" />
-              <div className="flex items-start justify-between gap-3"><div><span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#FF7A3D]">Individual</span><h3 className="mt-0.5 text-lg font-semibold text-white">Pro</h3></div><span className="rounded-full border border-[#FF5A12]/20 bg-[#FF5A12]/[0.10] px-2 py-1 text-[8px] font-semibold text-[#FF7A3D]">Mais indicado</span></div>
-              <div className="mt-3"><span className="text-[28px] font-semibold tracking-tight text-white">{formatBRL(SCOUTLY_PLANS.pro.monthlyPrice)}</span><span className="ml-1 text-xs text-stone-600">/mês</span></div>
+              <div className="flex items-start justify-between gap-3"><div><span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#FF7A3D]">Individual</span><h3 className="mt-0.5 text-lg font-semibold text-white">Pro</h3></div><span className="rounded-full border border-[#FF5A12]/20 bg-[#FF5A12]/[0.10] px-2 py-1 text-[8px] font-semibold text-[#FF7A3D]">{flashPromo?.active ? 'Flash Promo' : 'Mais indicado'}</span></div>
+              {flashPromo?.active ? (
+                <div className="mt-3">
+                  <div><span className="text-[28px] font-semibold tracking-tight text-white">{formatBRL(flashPromo.offerPriceCents / 100)}</span><span className="ml-1 text-xs text-stone-500">no primeiro mês</span></div>
+                  <p className="mt-1 text-[10px] leading-relaxed text-stone-400">Depois, {formatBRL(SCOUTLY_PLANS.pro.monthlyPrice)}/mês. Oferta de primeira compra por tempo limitado.</p>
+                </div>
+              ) : (
+                <div className="mt-3"><span className="text-[28px] font-semibold tracking-tight text-white">{formatBRL(SCOUTLY_PLANS.pro.monthlyPrice)}</span><span className="ml-1 text-xs text-stone-600">/mês</span></div>
+              )}
               <div className="mt-3 flex-1 space-y-2">
                 <Feature>Prospecção sem limite de créditos</Feature>
                 <Feature>Scoutly AI sem limite diário</Feature>
