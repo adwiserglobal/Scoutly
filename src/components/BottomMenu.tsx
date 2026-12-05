@@ -4,6 +4,7 @@ import { NavigationTab } from '../types';
 import SupportCenterPage from './SupportCenterPage';
 import { useAuth } from '../context/AuthContext';
 import { CreditAccessStatus, fetchAccessStatus } from '../services/api';
+import { formatBRL, SCOUTLY_PLANS } from '../lib/billing';
 import {
   createFlashPromoCheckout,
   fetchFlashPromoStatus,
@@ -203,8 +204,12 @@ function BottomMenu({
             <Zap className="h-3.5 w-3.5 fill-current" />
             Flash Promo
           </div>
-          <div className="text-[10px] font-semibold text-white">Pro R$ 35,99</div>
+          <div className="text-[10px] font-semibold text-white">Pro {formatBRL((flashPromo?.offerPriceCents || 3599) / 100)}</div>
         </div>
+
+        <p className="mt-1 text-[9px] leading-[14px] text-stone-400">
+          Primeiro mês por {formatBRL((flashPromo?.offerPriceCents || 3599) / 100)}. Depois, {formatBRL(SCOUTLY_PLANS.pro.monthlyPrice)}/mês.
+        </p>
 
         <div className="mt-2 flex items-center gap-1.5 text-[9px] text-stone-500">
           <Clock3 className="h-3 w-3" />
@@ -233,7 +238,7 @@ function BottomMenu({
           className="mt-2.5 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#ff7a2f] via-[#ff5a12] to-[#ff3d00] text-[10px] font-semibold text-white shadow-[0_8px_22px_rgba(255,90,18,0.24)] transition hover:brightness-110 disabled:cursor-wait disabled:opacity-60"
         >
           <Zap className="h-3.5 w-3.5 fill-current" />
-          {flashOpening ? 'Abrindo...' : 'Ativar por R$ 35,99'}
+          {flashOpening ? 'Abrindo...' : `Ativar por ${formatBRL((flashPromo?.offerPriceCents || 3599) / 100)}`}
         </button>
       </div>
     );
