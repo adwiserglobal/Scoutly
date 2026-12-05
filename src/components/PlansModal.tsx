@@ -184,7 +184,7 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
                 <div><span className="text-[28px] font-semibold tracking-tight text-white">{formatBRL(SCOUTLY_PLANS.go.monthlyPrice)}</span><span className="ml-1 text-xs text-stone-600">/mês</span></div>
               </div>
               <div className="mt-3 flex-1 space-y-2">
-                <Feature>80 créditos de prospecção por ciclo mensal</Feature>
+                <Feature>80 contatos completos liberados por ciclo mensal</Feature>
                 <Feature>10 conversas com a Scoutly AI por dia</Feature>
                 <Feature>Mapa e busca de empresas na região</Feature>
                 <Feature>Recomendações inteligentes</Feature>
