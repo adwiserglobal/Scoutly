@@ -2,7 +2,6 @@ import { appDataRequest, dbValue } from './appDataService.js';
 import { generateText } from './llmChain.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const UNLOCK_QUERY = '__scoutly_credit_business_unlock__';
 const AI_QUERY = '__scoutly_credit_ai_conversation__';
 const PAID_PLANS = new Set(['go', 'pro', 'agency']);
 const PAID_SUBSCRIPTION_STATUSES = new Set(['active']);
@@ -223,7 +222,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
   const missing: string[] = [];
 
   const specs: Array<[string, string]> = [
-    ['Usuários', 'app_users?select=firebase_uid,created_at,last_seen_at&limit=1000'],
+    ['Usuários', 'app_users?select=firebase_uid,created_at&limit=1000'],
     ['Assinaturas', 'subscriptions?select=user_uid,provider,provider_customer_id,provider_subscription_id,plan,status,created_at,current_period_end,cancel_at_period_end&limit=3000'],
     ['Eventos de produto', 'recommendation_events?created_at=gte.' + since + '&select=user_uid,event_type,query,category,created_at&order=created_at.desc&limit=20000'],
     ['Aberturas de negócios', 'recent_businesses?viewed_at=gte.' + since + '&select=user_uid,viewed_at&order=viewed_at.desc&limit=20000'],
