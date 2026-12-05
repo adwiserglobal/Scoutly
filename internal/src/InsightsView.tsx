@@ -16,7 +16,8 @@ interface InsightsData {
   overview: {
     totalUsers: number; newUsers: Delta; active7d: number; active30d: number;
     activeInPeriod: number; activeRate30dPct: number | null; paidUsers: number;
-    paidSharePct: number | null; trialUsers: number; pastDueUsers: number; cancelAtPeriodEnd: number;
+    paidSharePct: number | null; manualAccess: { total: number; expired: number; withoutEndDate: number };
+    trialUsers: number; pastDueUsers: number; cancelAtPeriodEnd: number;
   };
   adoption: {
     searches: number; searchingUsers: number; businessOpens: number; openingUsers: number;
@@ -198,8 +199,8 @@ export default function InsightsView() {
               detail={number(data.overview.newUsers.current) + ' novos no período'} icon={Users} tone="orange" />
             <Metric label="Ativos nos últimos 7 dias" value={number(data.overview.active7d)}
               detail={number(data.overview.active30d) + ' ativos em 30 dias'} icon={Activity} tone="green" />
-            <Metric label="Assinantes pagos" value={number(data.overview.paidUsers)}
-              detail={percent(data.overview.paidSharePct) + ' da base cadastrada'} icon={Target} />
+            <Metric label="Clientes pagantes" value={number(data.overview.paidUsers)}
+              detail={number(data.overview.manualAccess.total) + ' acessos manuais; ' + number(data.overview.manualAccess.expired) + ' vencidos'} icon={Target} />
             <Metric label="Ativação de novos clientes" value={percent(data.adoption.activationRatePct)}
               detail={number(data.adoption.activatedNewUsers) + ' de ' + number(data.overview.newUsers.current) + ' novos usuários'} icon={Sparkles} tone="purple" />
           </div>
@@ -315,7 +316,10 @@ export default function InsightsView() {
                 <div><span>Pagamento pendente</span><strong>{number(data.overview.pastDueUsers)}</strong></div>
                 <div><span>Cancelamento ao fim do ciclo</span><strong>{number(data.overview.cancelAtPeriodEnd)}</strong></div>
               </div>
-              <div className="insights-note">O banco não registra um valor monetário confiável para todas as assinaturas. Esta visão não estima MRR nem faturamento.</div>
+              <div className="insights-note">
+                Existem {number(data.overview.manualAccess.total)} concessões manuais de planos pagos, das quais {number(data.overview.manualAccess.expired)} têm período encerrado e {number(data.overview.manualAccess.withoutEndDate)} não têm data de término. Elas não entram na contagem de clientes pagantes.
+                O banco não registra valores monetários confiáveis para todas as assinaturas; esta visão não estima MRR nem faturamento.
+              </div>
             </Panel>
 
             <Panel title="Pipeline dos clientes" subtitle="Situação atual dos leads salvos" icon={Target}>
