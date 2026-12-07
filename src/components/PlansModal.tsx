@@ -11,6 +11,7 @@ interface PlansModalProps {
   onClose: () => void;
   onSignOut?: () => Promise<void> | void;
   forceOpen?: boolean;
+  proEmailCampaign?: boolean;
 }
 
 type PlanId = 'go' | 'pro' | 'agency';
@@ -40,7 +41,7 @@ function formatResetDate(value?: string | null) {
   }).format(date);
 }
 
-export default function PlansModal({ open, billing, onClose, onSignOut, forceOpen = false }: PlansModalProps) {
+export default function PlansModal({ open, billing, onClose, onSignOut, forceOpen = false, proEmailCampaign = false }: PlansModalProps) {
   const [selectedPlan, setSelectedPlan] = useState<PlanId | null>(null);
   const [checkoutError, setCheckoutError] = useState('');
   const [isRedirecting, setIsRedirecting] = useState(false);
@@ -122,9 +123,11 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
         return;
       }
       localStorage.setItem('scoutly_pending_plan', plan);
-      const checkout = plan === 'pro' && flashPromo?.active
-        ? await createFlashPromoCheckout()
-        : await createCheckoutSession(plan);
+      const checkout = plan === 'pro' && proEmailCampaign
+        ? await createCheckoutSession(plan)
+        : plan === 'pro' && flashPromo?.active
+          ? await createFlashPromoCheckout()
+          : await createCheckoutSession(plan);
       window.location.assign(checkout.url);
     } catch (error: any) {
       setCheckoutError(error?.message || 'Não foi possível abrir a cobrança.');
@@ -134,6 +137,7 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
 
   const buttonLabel = (plan: PlanId) => {
     if (isActivePaid && billing.paidPlanId === plan) return 'Plano atual';
+    if (plan === 'pro' && !isPaid && proEmailCampaign) return 'Ativar Pro por R$ 9,99';
     if (plan === 'pro' && !isPaid && flashPromo?.active) return 'Ativar Pro com desconto';
     if (isRedirecting && selectedPlan === plan) return isPaid ? 'Abrindo portal…' : 'Abrindo checkout…';
     if (creditExhausted && !isPaid && plan === 'go') return 'Liberar 80 contatos';
@@ -220,8 +224,13 @@ export default function PlansModal({ open, billing, onClose, onSignOut, forceOpe
 
             <article className="relative flex flex-col overflow-hidden rounded-[20px] border border-[#FF5A12]/45 bg-[#131517] p-4 shadow-[0_20px_60px_rgba(255,90,18,0.08)]">
               <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#FF5A12] to-transparent" />
-              <div className="flex items-start justify-between gap-3"><div><span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#FF7A3D]">Individual</span><h3 className="mt-0.5 text-lg font-semibold text-white">Pro</h3></div><span className="rounded-full border border-[#FF5A12]/20 bg-[#FF5A12]/[0.10] px-2 py-1 text-[8px] font-semibold text-[#FF7A3D]">{flashPromo?.active ? 'Flash Promo' : 'Mais indicado'}</span></div>
-              {flashPromo?.active ? (
+              <div className="flex items-start justify-between gap-3"><div><span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#FF7A3D]">Individual</span><h3 className="mt-0.5 text-lg font-semibold text-white">Pro</h3></div><span className="rounded-full border border-[#FF5A12]/20 bg-[#FF5A12]/[0.10] px-2 py-1 text-[8px] font-semibold text-[#FF7A3D]">{proEmailCampaign ? 'Oferta por e-mail' : flashPromo?.active ? 'Flash Promo' : 'Mais indicado'}</span></div>
+              {proEmailCampaign ? (
+                <div className="mt-3">
+                  <div><span className="text-[28px] font-semibold tracking-tight text-white">{formatBRL(9.99)}</span><span className="ml-1 text-xs text-stone-500">no primeiro mês</span></div>
+                  <p className="mt-1 text-[10px] leading-relaxed text-stone-400">Depois, {formatBRL(SCOUTLY_PLANS.pro.monthlyPrice)}/mês. Inclui 20 créditos extras após a confirmação do pagamento.</p>
+                </div>
+              ) : flashPromo?.active ? (
                 <div className="mt-3">
                   <div><span className="text-[28px] font-semibold tracking-tight text-white">{formatBRL(flashPromo.offerPriceCents / 100)}</span><span className="ml-1 text-xs text-stone-500">no primeiro mês</span></div>
                   <p className="mt-1 text-[10px] leading-relaxed text-stone-400">Depois, {formatBRL(SCOUTLY_PLANS.pro.monthlyPrice)}/mês. Oferta de primeira compra por tempo limitado.</p>
