@@ -653,3 +653,17 @@ nav button.active svg { color:#ff6a26; }
 .insights-category-row > div:first-child { display:flex; justify-content:space-between; align-items:center; gap:10px; color:#a3abb5; font-size:10px; }
 .insights-category-row strong { color:#e7ebef; font-size:10px; }
 .insights-category-row .insights-progress { margin-top:6px; }
+
+.insights-campaign-list{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.insights-campaign-row{display:grid;grid-template-columns:minmax(150px,1fr) minmax(290px,2fr) auto;align-items:center;gap:14px;padding:12px;border:1px solid rgba(255,255,255,.07);border-radius:12px;background:rgba(255,255,255,.018)}
+.insights-campaign-person{display:flex;min-width:0;flex-direction:column;gap:4px}
+.insights-campaign-person strong{overflow-wrap:anywhere;color:#f4f4f5;font-size:12px;font-weight:600}
+.insights-campaign-person small{overflow-wrap:anywhere;color:#82858d;font-size:10px}
+.insights-campaign-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.insights-campaign-stages span{display:flex;flex-direction:column;gap:3px;color:#747780;font-size:10px;line-height:1.4}
+.insights-campaign-stages span.done{color:#d1d5db}
+.insights-campaign-status{white-space:nowrap;border-radius:999px;padding:5px 8px;font-size:9px;font-weight:600}
+.insights-campaign-status.clicked{background:rgba(255,255,255,.06);color:#c3c5cb}
+.insights-campaign-status.checkout{background:rgba(255,145,64,.12);color:#ffad77}
+.insights-campaign-status.paid{background:rgba(49,196,141,.12);color:#63d7a8}
+@media(max-width:760px){.insights-campaign-row{grid-template-columns:1fr auto;gap:10px}.insights-campaign-stages{grid-column:1/-1;grid-row:2}.insights-campaign-status{grid-column:2;grid-row:1}}
