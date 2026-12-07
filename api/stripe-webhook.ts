@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { appDataRequest, dbValue } from '../server/appDataService.js';
-import { grantGoPromoBonusCredits } from '../server/entitlementService.js';
+import { grantGoPromoBonusCredits, grantProEmailCampaignBonusCredits } from '../server/entitlementService.js';
 import {
   normalizePaidPlan,
   retrieveStripeSubscription,
@@ -111,6 +111,27 @@ async function notifyResendSubscriptionPaid(userUid: string, plan: string) {
   }
 }
 
+const PRO_EMAIL_CAMPAIGN_PAID_QUERY = '__scoutly_campaign_pro_email_paid_v1__';
+
+async function recordProEmailCampaignPurchase(userUid: string, checkoutSessionId: string) {
+  const workspaces = await appDataRequest<Array<{ id: string }>>(
+    `workspaces?owner_uid=eq.${dbValue(userUid)}&select=id&limit=1`
+  );
+  if (!workspaces[0]?.id) throw new Error('Workspace não encontrado para registrar a conversão da campanha.');
+  const existing = await appDataRequest<Array<{ id: string }>>(
+    `recommendation_events?user_uid=eq.${dbValue(userUid)}&event_type=eq.search&query=eq.${dbValue(PRO_EMAIL_CAMPAIGN_PAID_QUERY)}&select=id&limit=1`
+  );
+  if (existing.length) return;
+  await appDataRequest('recommendation_events', {
+    method: 'POST', headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({
+      user_uid: userUid, workspace_id: workspaces[0].id, event_type: 'search',
+      business_id: '__scoutly_pro_email_campaign_purchase__', query: PRO_EMAIL_CAMPAIGN_PAID_QUERY,
+      metadata: { kind: 'pro_email_campaign', event: 'paid', campaign: 'pro_email_dec7_999', checkout_session_id: checkoutSessionId },
+    }),
+  });
+}
+
 async function saveEvent(event: any, data: {
   userUid?: string | null;
   customerId?: string | null;
@@ -191,6 +212,15 @@ export async function POST(request: Request) {
             ['paid', 'no_payment_required'].includes(String(object?.payment_status || ''))
           ) {
             await grantGoPromoBonusCredits(String(synced.user_uid), String(object?.id || ''));
+          }
+          if (
+            String(object?.metadata?.scoutly_campaign || '') === 'pro_email_dec7_999' &&
+            normalizePaidPlan(object?.metadata?.plan) === 'pro' &&
+            ['paid', 'no_payment_required'].includes(String(object?.payment_status || ''))
+          ) {
+            const checkoutSessionId = String(object?.id || '');
+            await grantProEmailCampaignBonusCredits(String(synced.user_uid), checkoutSessionId);
+            await recordProEmailCampaignPurchase(String(synced.user_uid), checkoutSessionId);
           }
           await notifyResendSubscriptionPaid(String(synced.user_uid), String(synced.plan));
         }
