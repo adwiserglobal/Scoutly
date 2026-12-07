@@ -281,7 +281,7 @@ async function recordProEmailCampaignEvent(
 ) {
   const query = event === 'click' ? PRO_EMAIL_CAMPAIGN_CLICK_QUERY : PRO_EMAIL_CAMPAIGN_CHECKOUT_QUERY;
   const existing = await appDataRequest<Array<{ id: string }>>(
-    \`recommendation_events?user_uid=eq.\${dbValue(userUid)}&event_type=eq.search&query=eq.\${dbValue(query)}&select=id&limit=1\`
+    `recommendation_events?user_uid=eq.${dbValue(userUid)}&event_type=eq.search&query=eq.${dbValue(query)}&select=id&limit=1`
   );
   if (existing.length) return false;
   await appDataRequest('recommendation_events', {
@@ -306,7 +306,7 @@ async function handleProEmailCampaignMagicLink(req: VercelRequest, res: VercelRe
   }
   try {
     const users = await appDataRequest<Array<{ firebase_uid: string; email: string | null }>>(
-      \`app_users?email=ilike.\${dbValue(email)}&select=firebase_uid,email&limit=2\`
+      `app_users?email=ilike.${dbValue(email)}&select=firebase_uid,email&limit=2`
     );
     const user = users[0];
     if (!user?.firebase_uid || !user.email || users.length !== 1) {
@@ -314,10 +314,10 @@ async function handleProEmailCampaignMagicLink(req: VercelRequest, res: VercelRe
     }
     const [workspaces, subscriptions] = await Promise.all([
       appDataRequest<Array<{ id: string }>>(
-        \`workspaces?owner_uid=eq.\${dbValue(user.firebase_uid)}&select=id&limit=1\`
+        `workspaces?owner_uid=eq.${dbValue(user.firebase_uid)}&select=id&limit=1`
       ),
       appDataRequest<any[]>(
-        \`subscriptions?user_uid=eq.\${dbValue(user.firebase_uid)}&select=provider,provider_subscription_id,plan,status&limit=1\`
+        `subscriptions?user_uid=eq.${dbValue(user.firebase_uid)}&select=provider,provider_subscription_id,plan,status&limit=1`
       ),
     ]);
     const subscription = subscriptions[0] || null;
@@ -340,7 +340,7 @@ async function handleProEmailCampaignMagicLink(req: VercelRequest, res: VercelRe
     };
     const token = signProEmailCampaignCookie(payload);
     res.setHeader('Set-Cookie',
-      \`\${PRO_EMAIL_CAMPAIGN_COOKIE}=\${token}; Path=/; Max-Age=\${PRO_EMAIL_CAMPAIGN_COOKIE_TTL_SECONDS}; HttpOnly; Secure; SameSite=Lax\`
+      `${PRO_EMAIL_CAMPAIGN_COOKIE}=${token}; Path=/; Max-Age=${PRO_EMAIL_CAMPAIGN_COOKIE_TTL_SECONDS}; HttpOnly; Secure; SameSite=Lax`
     );
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -372,7 +372,7 @@ async function createProEmailCampaignCheckout(
   }
 
   const existingRows = await appDataRequest<any[]>(
-    \`subscriptions?user_uid=eq.\${dbValue(identity.uid)}&select=provider_customer_id,provider_subscription_id,plan,status&limit=1\`
+    `subscriptions?user_uid=eq.${dbValue(identity.uid)}&select=provider_customer_id,provider_subscription_id,plan,status&limit=1`
   );
   const existing = existingRows[0] || null;
   if (
@@ -384,12 +384,12 @@ async function createProEmailCampaignCheckout(
   }
 
   const priorCheckouts = await appDataRequest<Array<{ metadata?: Record<string, any> }>>(
-    \`recommendation_events?user_uid=eq.\${dbValue(identity.uid)}&event_type=eq.search&query=eq.\${dbValue(PRO_EMAIL_CAMPAIGN_CHECKOUT_QUERY)}&select=metadata&limit=1\`
+    `recommendation_events?user_uid=eq.${dbValue(identity.uid)}&event_type=eq.search&query=eq.${dbValue(PRO_EMAIL_CAMPAIGN_CHECKOUT_QUERY)}&select=metadata&limit=1`
   );
   const priorSessionId = String(priorCheckouts[0]?.metadata?.checkout_session_id || '');
   if (priorSessionId.startsWith('cs_')) {
-    const priorResponse = await fetch(\`https://api.stripe.com/v1/checkout/sessions/\${encodeURIComponent(priorSessionId)}\`, {
-      headers: { Authorization: \`Bearer \${stripeSecret}\` },
+    const priorResponse = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(priorSessionId)}`, {
+      headers: { Authorization: `Bearer ${stripeSecret}` },
       signal: AbortSignal.timeout(12000),
     });
     const priorSession = await priorResponse.json().catch(() => ({}));
@@ -401,8 +401,8 @@ async function createProEmailCampaignCheckout(
     }
   }
 
-  const priceResponse = await fetch(\`https://api.stripe.com/v1/prices/\${encodeURIComponent(priceId)}\`, {
-    headers: { Authorization: \`Bearer \${stripeSecret}\` },
+  const priceResponse = await fetch(`https://api.stripe.com/v1/prices/${encodeURIComponent(priceId)}`, {
+    headers: { Authorization: `Bearer ${stripeSecret}` },
     signal: AbortSignal.timeout(12000),
   });
   const price = await priceResponse.json().catch(() => ({}));
@@ -417,9 +417,9 @@ async function createProEmailCampaignCheckout(
   }
 
   const amountOff = normalAmount - 999;
-  const couponUrl = \`https://api.stripe.com/v1/coupons/\${encodeURIComponent(PRO_EMAIL_CAMPAIGN_COUPON_ID)}\`;
+  const couponUrl = `https://api.stripe.com/v1/coupons/${encodeURIComponent(PRO_EMAIL_CAMPAIGN_COUPON_ID)}`;
   let couponResponse = await fetch(couponUrl, {
-    headers: { Authorization: \`Bearer \${stripeSecret}\` },
+    headers: { Authorization: `Bearer ${stripeSecret}` },
     signal: AbortSignal.timeout(12000),
   });
   let coupon = couponResponse.status === 404 ? null : await couponResponse.json().catch(() => ({}));
@@ -447,7 +447,7 @@ async function createProEmailCampaignCheckout(
     couponParams.set('metadata[bonus_business_credits]', '20');
     couponResponse = await fetch('https://api.stripe.com/v1/coupons', {
       method: 'POST',
-      headers: { Authorization: \`Bearer \${stripeSecret}\`, 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: { Authorization: `Bearer ${stripeSecret}`, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: couponParams.toString(),
       signal: AbortSignal.timeout(12000),
     });
@@ -463,8 +463,8 @@ async function createProEmailCampaignCheckout(
   params.set('line_items[0][price]', priceId);
   params.set('line_items[0][quantity]', '1');
   params.set('discounts[0][coupon]', String(coupon.id));
-  params.set('success_url', \`\${origin}/dashboard?billing=success&pro_email_offer=1&session_id={CHECKOUT_SESSION_ID}\`);
-  params.set('cancel_url', \`\${origin}/dashboard?billing=cancel&pro_email_offer=1\`);
+  params.set('success_url', `${origin}/dashboard?billing=success&pro_email_offer=1&session_id={CHECKOUT_SESSION_ID}`);
+  params.set('cancel_url', `${origin}/dashboard?billing=cancel&pro_email_offer=1`);
   params.set('client_reference_id', identity.uid);
   params.set('metadata[firebase_uid]', identity.uid);
   params.set('metadata[plan]', 'pro');
@@ -479,13 +479,13 @@ async function createProEmailCampaignCheckout(
 
   const response = await fetch('https://api.stripe.com/v1/checkout/sessions', {
     method: 'POST',
-    headers: { Authorization: \`Bearer \${stripeSecret}\`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: { Authorization: `Bearer ${stripeSecret}`, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: params.toString(),
     signal: AbortSignal.timeout(12000),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data?.url) {
-    throw Object.assign(new Error(data?.error?.message || \`Stripe HTTP \${response.status}\`), { statusCode: 502 });
+    throw Object.assign(new Error(data?.error?.message || `Stripe HTTP ${response.status}`), { statusCode: 502 });
   }
   await recordProEmailCampaignEvent(identity.uid, workspaceId, 'checkout', {
     checkout_session_id: String(data.id || ''),
