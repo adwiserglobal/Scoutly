@@ -4,7 +4,7 @@ import { appDataRequest, dbValue, ensureAppUser, incrementUsage } from '../serve
 import { requireFirebaseIdentity } from '../server/firebaseTokenService.js';
 import { identityPassHandler } from '../server/identityPassService.js';
 import { confirmStripeCheckoutSession, createStripeBillingPortal, refreshStripeSubscriptionForUser } from '../server/stripeBillingService.js';
-import { consumeBusinessCredit, getCreditStatus, hasBusinessUnlockAccess } from '../server/entitlementService.js';
+import { consumeBusinessCredit, getCreditStatus, hasBusinessUnlockAccess, grantProEmailCampaignBonusCredits } from '../server/entitlementService.js';
 import { getSubscriptionAccess } from '../server/subscriptionAccessService.js';
 import { unsealBusinessContacts } from '../server/businessSealService.js';
 import { getUserProfile, saveUserProfileData } from '../server/userProfileService.js';
@@ -219,6 +219,7 @@ const PRO_EMAIL_CAMPAIGN_COOKIE_TTL_SECONDS = 7 * 24 * 60 * 60;
 const PRO_EMAIL_CAMPAIGN_COUPON_ID = 'scoutly_pro_email_999_dec2026_v1';
 const PRO_EMAIL_CAMPAIGN_CLICK_QUERY = '__scoutly_campaign_pro_email_click_v1__';
 const PRO_EMAIL_CAMPAIGN_CHECKOUT_QUERY = '__scoutly_campaign_pro_email_checkout_v1__';
+const PRO_EMAIL_CAMPAIGN_PAID_QUERY = '__scoutly_campaign_pro_email_paid_v1__';
 
 type ProEmailCampaignCookie = { uid: string; email: string; campaign: string; exp: number };
 
@@ -279,10 +280,14 @@ function emailFromCampaignRequest(req: VercelRequest) {
 async function recordProEmailCampaignEvent(
   userUid: string,
   workspaceId: string,
-  event: 'click' | 'checkout',
+  event: 'click' | 'checkout' | 'paid',
   metadata: Record<string, unknown> = {},
 ) {
-  const query = event === 'click' ? PRO_EMAIL_CAMPAIGN_CLICK_QUERY : PRO_EMAIL_CAMPAIGN_CHECKOUT_QUERY;
+  const query = event === 'click'
+    ? PRO_EMAIL_CAMPAIGN_CLICK_QUERY
+    : event === 'checkout'
+      ? PRO_EMAIL_CAMPAIGN_CHECKOUT_QUERY
+      : PRO_EMAIL_CAMPAIGN_PAID_QUERY;
   const existing = await appDataRequest<Array<{ id: string }>>(
     `recommendation_events?user_uid=eq.${dbValue(userUid)}&event_type=eq.search&query=eq.${dbValue(query)}&select=id&limit=1`
   );
@@ -979,6 +984,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const sessionId = String(req.body?.sessionId || '').trim();
       if (!sessionId.startsWith('cs_')) return res.status(400).json({ error: 'Sessão de checkout inválida' });
       const confirmed = await confirmStripeCheckoutSession(sessionId, identity.uid);
+      if (
+        String(confirmed.session?.metadata?.scoutly_campaign || '') === PRO_EMAIL_CAMPAIGN_ID &&
+        String(confirmed.session?.metadata?.plan || '') === 'pro' &&
+        ['paid', 'no_payment_required'].includes(String(confirmed.session?.payment_status || ''))
+      ) {
+        await grantProEmailCampaignBonusCredits(identity.uid, sessionId);
+        await recordProEmailCampaignEvent(identity.uid, workspaceId, 'paid', {
+          checkout_session_id: sessionId,
+          bonus_credits: 20,
+        });
+      }
       await recordBillingEvent(
         identity.uid,
         workspaceId,
