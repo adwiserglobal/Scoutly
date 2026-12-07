@@ -383,7 +383,7 @@ export default function InsightsView() {
                   </div>
                 ))}
               </div>
-              <div className="insights-note">A lista mostra contas que clicaram no link individual. A compra só aparece após o webhook da Stripe confirmar o pagamento. Aberturas automáticas por scanners de e-mail não são contadas como clique até que o link seja visitado.</div>
+              <div className="insights-note">A lista mostra contas que visitaram o link individual. Sistemas de segurança de e-mail podem abrir links automaticamente, então o clique representa uma visita registrada, não prova absoluta de interação humana. A compra só aparece após a confirmação autenticada da sessão de pagamento ou do webhook da Stripe.</div>
             </Panel>
 
             <Panel title="Pipeline dos clientes" subtitle="Situação atual dos leads salvos" icon={Target}>
