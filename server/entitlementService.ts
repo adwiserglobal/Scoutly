@@ -124,7 +124,7 @@ async function getProEmailBonusCounts(userUid: string) {
   return { granted, used: Math.min(granted, used), remaining: Math.max(0, granted - used), start, end };
 }
 
-/** Grants the one-time 15-credit Go campaign bonus after Stripe confirms payment. */
+/** Grants the one-time 20-credit Pro email campaign bonus after Stripe confirms payment. */
 export async function grantProEmailCampaignBonusCredits(userUid: string, checkoutSessionId: string) {
   const existing = await appDataRequest<Array<{ id: string }>>(
     `recommendation_events?user_uid=eq.${dbValue(userUid)}&event_type=eq.${dbValue(LEDGER_EVENT_TYPE)}` +
