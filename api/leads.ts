@@ -186,7 +186,10 @@ async function bootstrap(userUid: string, workspaceId: string) {
     favoriteBusinesses,
     favoriteTimes,
     settings: settingsRows[0] || { auto_enrich: true, results_batch_size: 30 },
-    recommendationEvents: eventRows.filter((event) => !String(event?.query || '').startsWith('__scoutly_credit_')),
+    recommendationEvents: eventRows.filter((event) =>
+      !String(event?.query || '').startsWith('__scoutly_credit_') &&
+      !String(event?.query || '').startsWith('__scoutly_campaign_')
+    ),
     recentBusinesses: recentRows,
     subscription: {
       ...persistedSubscription,
