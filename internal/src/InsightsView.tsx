@@ -34,6 +34,19 @@ interface InsightsData {
     checkoutCancelled: number; cancelledUsers: number;
     viewToCheckoutPct: number | null; checkoutToPaidPct: number | null;
   };
+  proEmailCampaign: {
+    clickedUsers: number;
+    checkoutUsers: number;
+    paidUsers: number;
+    recipients: Array<{
+      userUid: string;
+      email: string | null;
+      displayName: string | null;
+      clickedAt: string | null;
+      checkoutAt: string | null;
+      paidAt: string | null;
+    }>;
+  };
   pipeline: {
     total: number; worked: number; won: number; conversionPct: number | null;
     withoutWebsite: number; stages: Array<{ status: string; count: number }>;
@@ -341,6 +354,36 @@ export default function InsightsView() {
               <div className="insights-note">
                 Visualizações contam quando a tela de planos abre. Checkouts iniciados contam quando a Stripe cria a sessão. A confirmação é registrada quando o usuário retorna autenticado ao Scoutly; por isso, pode ficar abaixo do número real de pagamentos até a conciliação com a Stripe.
               </div>
+            </Panel>
+
+            <Panel title="Campanha Pro por e-mail" subtitle="Atribuição individual do link até o pagamento confirmado na Stripe" icon={Send}>
+              <div className="insights-feature-grid">
+                <div><strong>{number(data.proEmailCampaign.clickedUsers)}</strong><span>Clicaram no e-mail</span><small>Usuários únicos</small></div>
+                <div><strong>{number(data.proEmailCampaign.checkoutUsers)}</strong><span>Chegaram ao checkout</span><small>Usuários únicos</small></div>
+                <div><strong>{number(data.proEmailCampaign.paidUsers)}</strong><span>Compraram o Pro</span><small>Pagamento confirmado</small></div>
+                <div><strong>{percent(data.proEmailCampaign.clickedUsers > 0 ? Math.round((data.proEmailCampaign.paidUsers / data.proEmailCampaign.clickedUsers) * 100) : null)}</strong><span>Conversão do clique à compra</span></div>
+              </div>
+              <div className="insights-campaign-list">
+                {data.proEmailCampaign.recipients.length === 0 ? (
+                  <div className="insights-empty">Ainda não há cliques registrados nesta campanha.</div>
+                ) : data.proEmailCampaign.recipients.map((recipient) => (
+                  <div className="insights-campaign-row" key={recipient.userUid}>
+                    <div className="insights-campaign-person">
+                      <strong>{recipient.displayName || recipient.email || recipient.userUid.slice(0, 10)}</strong>
+                      {recipient.email && <small>{recipient.email}</small>}
+                    </div>
+                    <div className="insights-campaign-stages">
+                      <span className={recipient.clickedAt ? 'done' : ''}>Clique {recipient.clickedAt ? new Date(recipient.clickedAt).toLocaleString('pt-BR') : '—'}</span>
+                      <span className={recipient.checkoutAt ? 'done' : ''}>Checkout {recipient.checkoutAt ? new Date(recipient.checkoutAt).toLocaleString('pt-BR') : '—'}</span>
+                      <span className={recipient.paidAt ? 'done' : ''}>Compra {recipient.paidAt ? new Date(recipient.paidAt).toLocaleString('pt-BR') : '—'}</span>
+                    </div>
+                    <strong className={'insights-campaign-status ' + (recipient.paidAt ? 'paid' : recipient.checkoutAt ? 'checkout' : 'clicked')}>
+                      {recipient.paidAt ? 'Comprou' : recipient.checkoutAt ? 'No checkout' : 'Clicou'}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+              <div className="insights-note">A lista mostra contas que clicaram no link individual. A compra só aparece após o webhook da Stripe confirmar o pagamento. Aberturas automáticas por scanners de e-mail não são contadas como clique até que o link seja visitado.</div>
             </Panel>
 
             <Panel title="Pipeline dos clientes" subtitle="Situação atual dos leads salvos" icon={Target}>
