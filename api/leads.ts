@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { appDataRequest, dbValue, ensureAppUser, incrementUsage } from '../server/appDataService.js';
 import { requireFirebaseIdentity } from '../server/firebaseTokenService.js';
@@ -209,6 +210,291 @@ async function bootstrap(userUid: string, workspaceId: string) {
 
 type PaidPlan = 'go' | 'pro' | 'agency';
 const SHAREABLE_PROMOTION_CODE = 'scoutlypro10';
+const PRO_EMAIL_CAMPAIGN_ID = 'pro_email_dec7_999';
+const PRO_EMAIL_CAMPAIGN_COOKIE = 'scoutly_pro_email_offer';
+const PRO_EMAIL_CAMPAIGN_COOKIE_TTL_SECONDS = 7 * 24 * 60 * 60;
+const PRO_EMAIL_CAMPAIGN_COUPON_ID = 'scoutly_pro_email_999_dec2026_v1';
+const PRO_EMAIL_CAMPAIGN_CLICK_QUERY = '__scoutly_campaign_pro_email_click_v1__';
+const PRO_EMAIL_CAMPAIGN_CHECKOUT_QUERY = '__scoutly_campaign_pro_email_checkout_v1__';
+
+type ProEmailCampaignCookie = { uid: string; email: string; campaign: string; exp: number };
+
+function signProEmailCampaignCookie(payload: ProEmailCampaignCookie) {
+  const secret = String(process.env.STRIPE_SECRET_KEY || '').trim();
+  if (!secret) throw Object.assign(new Error('Oferta indisponível.'), { statusCode: 503 });
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const signature = createHmac('sha256', secret).update(encoded).digest('base64url');
+  return encoded + '.' + signature;
+}
+
+function readProEmailCampaignCookie(req: VercelRequest): ProEmailCampaignCookie | null {
+  const secret = String(process.env.STRIPE_SECRET_KEY || '').trim();
+  if (!secret) return null;
+  const cookieHeader = String(req.headers.cookie || '');
+  const part = cookieHeader.split(';').map((value) => value.trim()).find((value) => value.startsWith(PRO_EMAIL_CAMPAIGN_COOKIE + '='));
+  if (!part) return null;
+  const raw = part.slice(PRO_EMAIL_CAMPAIGN_COOKIE.length + 1);
+  const [encoded, signature] = raw.split('.');
+  if (!encoded || !signature) return null;
+  const expected = createHmac('sha256', secret).update(encoded).digest('base64url');
+  const receivedBuffer = Buffer.from(signature);
+  const expectedBuffer = Buffer.from(expected);
+  if (receivedBuffer.length !== expectedBuffer.length || !timingSafeEqual(receivedBuffer, expectedBuffer)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as ProEmailCampaignCookie;
+    if (
+      payload.campaign !== PRO_EMAIL_CAMPAIGN_ID ||
+      !payload.uid ||
+      !payload.email ||
+      !Number.isFinite(payload.exp) ||
+      payload.exp <= Date.now()
+    ) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function hasValidProEmailCampaignCookie(req: VercelRequest, identity: { uid: string; email: string | null }) {
+  const payload = readProEmailCampaignCookie(req);
+  return Boolean(payload && identity.email &&
+    payload.uid === identity.uid &&
+    payload.email.toLowerCase() === identity.email.trim().toLowerCase());
+}
+
+function emailFromCampaignRequest(req: VercelRequest) {
+  const rawUrl = String(req.url || '');
+  const match = rawUrl.match(/[?&]email=([^&]+)/i);
+  const rawEmail = match?.[1] || String(req.query?.email || '');
+  try {
+    return decodeURIComponent(rawEmail.replace(/\+/g, '%2B')).trim().toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+async function recordProEmailCampaignEvent(
+  userUid: string,
+  workspaceId: string,
+  event: 'click' | 'checkout',
+  metadata: Record<string, unknown> = {},
+) {
+  const query = event === 'click' ? PRO_EMAIL_CAMPAIGN_CLICK_QUERY : PRO_EMAIL_CAMPAIGN_CHECKOUT_QUERY;
+  const existing = await appDataRequest<Array<{ id: string }>>(
+    \`recommendation_events?user_uid=eq.\${dbValue(userUid)}&event_type=eq.search&query=eq.\${dbValue(query)}&select=id&limit=1\`
+  );
+  if (existing.length) return false;
+  await appDataRequest('recommendation_events', {
+    method: 'POST',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({
+      user_uid: userUid,
+      workspace_id: workspaceId,
+      event_type: 'search',
+      business_id: '__scoutly_pro_email_campaign__',
+      query,
+      metadata: { kind: 'pro_email_campaign', event, campaign: PRO_EMAIL_CAMPAIGN_ID, ...metadata },
+    }),
+  });
+  return true;
+}
+
+async function handleProEmailCampaignMagicLink(req: VercelRequest, res: VercelResponse) {
+  const email = emailFromCampaignRequest(req);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).send('Link de oferta inválido. Abra novamente o e-mail do Scoutly.');
+  }
+  try {
+    const users = await appDataRequest<Array<{ firebase_uid: string; email: string | null }>>(
+      \`app_users?email=ilike.\${dbValue(email)}&select=firebase_uid,email&limit=2\`
+    );
+    const user = users[0];
+    if (!user?.firebase_uid || !user.email || users.length !== 1) {
+      return res.redirect(302, '/login?campaign_offer=account_not_found');
+    }
+    const [workspaces, subscriptions] = await Promise.all([
+      appDataRequest<Array<{ id: string }>>(
+        \`workspaces?owner_uid=eq.\${dbValue(user.firebase_uid)}&select=id&limit=1\`
+      ),
+      appDataRequest<any[]>(
+        \`subscriptions?user_uid=eq.\${dbValue(user.firebase_uid)}&select=provider,provider_subscription_id,plan,status&limit=1\`
+      ),
+    ]);
+    const subscription = subscriptions[0] || null;
+    if (
+      subscription?.provider_subscription_id &&
+      String(subscription.provider || '').toLowerCase() === 'stripe' &&
+      ['active', 'trialing', 'past_due', 'unpaid', 'incomplete', 'paused'].includes(String(subscription.status || '').toLowerCase())
+    ) {
+      return res.redirect(302, '/dashboard?campaign_offer=already_subscribed');
+    }
+    const workspaceId = workspaces[0]?.id;
+    if (!workspaceId) return res.redirect(302, '/login?campaign_offer=account_not_found');
+
+    await recordProEmailCampaignEvent(user.firebase_uid, workspaceId, 'click', { channel: 'email' });
+    const payload: ProEmailCampaignCookie = {
+      uid: user.firebase_uid,
+      email: user.email.trim().toLowerCase(),
+      campaign: PRO_EMAIL_CAMPAIGN_ID,
+      exp: Date.now() + PRO_EMAIL_CAMPAIGN_COOKIE_TTL_SECONDS * 1000,
+    };
+    const token = signProEmailCampaignCookie(payload);
+    res.setHeader('Set-Cookie',
+      \`\${PRO_EMAIL_CAMPAIGN_COOKIE}=\${token}; Path=/; Max-Age=\${PRO_EMAIL_CAMPAIGN_COOKIE_TTL_SECONDS}; HttpOnly; Secure; SameSite=Lax\`
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    return res.redirect(302, '/dashboard?campaign_offer=' + PRO_EMAIL_CAMPAIGN_ID);
+  } catch (error: any) {
+    console.error('[Pro email campaign click]:', error?.message || error);
+    return res.redirect(302, '/dashboard?campaign_offer=temporarily_unavailable');
+  }
+}
+
+async function createProEmailCampaignCheckout(
+  req: VercelRequest,
+  identity: { uid: string; email: string | null },
+  workspaceId: string,
+) {
+  const campaignCookie = readProEmailCampaignCookie(req);
+  if (!campaignCookie || !identity.email ||
+      campaignCookie.uid !== identity.uid ||
+      campaignCookie.email.toLowerCase() !== identity.email.trim().toLowerCase()) {
+    throw Object.assign(new Error('Abra o link da oferta enviado para o e-mail desta conta para ativar o desconto.'), {
+      statusCode: 403, code: 'PRO_EMAIL_PROMO_LINK_REQUIRED',
+    });
+  }
+
+  const stripeSecret = String(process.env.STRIPE_SECRET_KEY || '').trim();
+  const priceId = String(process.env.STRIPE_PRICE_PRO || '').trim();
+  if (!stripeSecret || !priceId.startsWith('price_')) {
+    throw Object.assign(new Error('A oferta do Scoutly Pro está temporariamente indisponível.'), { statusCode: 503 });
+  }
+
+  const existingRows = await appDataRequest<any[]>(
+    \`subscriptions?user_uid=eq.\${dbValue(identity.uid)}&select=provider_customer_id,provider_subscription_id,plan,status&limit=1\`
+  );
+  const existing = existingRows[0] || null;
+  if (
+    existing?.provider_subscription_id &&
+    ['active', 'trialing', 'past_due', 'unpaid', 'incomplete', 'paused'].includes(String(existing.status || '')) &&
+    ['go', 'pro', 'agency'].includes(String(existing.plan || ''))
+  ) {
+    throw Object.assign(new Error('Sua conta já possui uma assinatura Stripe existente.'), { statusCode: 409 });
+  }
+
+  const priorCheckouts = await appDataRequest<Array<{ metadata?: Record<string, any> }>>(
+    \`recommendation_events?user_uid=eq.\${dbValue(identity.uid)}&event_type=eq.search&query=eq.\${dbValue(PRO_EMAIL_CAMPAIGN_CHECKOUT_QUERY)}&select=metadata&limit=1\`
+  );
+  const priorSessionId = String(priorCheckouts[0]?.metadata?.checkout_session_id || '');
+  if (priorSessionId.startsWith('cs_')) {
+    const priorResponse = await fetch(\`https://api.stripe.com/v1/checkout/sessions/\${encodeURIComponent(priorSessionId)}\`, {
+      headers: { Authorization: \`Bearer \${stripeSecret}\` },
+      signal: AbortSignal.timeout(12000),
+    });
+    const priorSession = await priorResponse.json().catch(() => ({}));
+    if (priorResponse.ok && priorSession?.status === 'open' && priorSession?.url) {
+      return { id: priorSession.id as string, url: priorSession.url as string, offerPriceCents: 999, bonusCredits: 20 };
+    }
+    if (priorResponse.ok && priorSession?.payment_status === 'paid') {
+      throw Object.assign(new Error('Esta oferta já foi utilizada nesta conta.'), { statusCode: 409 });
+    }
+  }
+
+  const priceResponse = await fetch(\`https://api.stripe.com/v1/prices/\${encodeURIComponent(priceId)}\`, {
+    headers: { Authorization: \`Bearer \${stripeSecret}\` },
+    signal: AbortSignal.timeout(12000),
+  });
+  const price = await priceResponse.json().catch(() => ({}));
+  const normalAmount = Number(price?.unit_amount);
+  if (
+    !priceResponse.ok || price?.active === false ||
+    String(price?.currency || '').toLowerCase() !== 'brl' ||
+    price?.recurring?.interval !== 'month' ||
+    !Number.isInteger(normalAmount) || normalAmount <= 999
+  ) {
+    throw Object.assign(new Error('O preço mensal do Scoutly Pro não permite aplicar esta oferta.'), { statusCode: 409 });
+  }
+
+  const amountOff = normalAmount - 999;
+  const couponUrl = \`https://api.stripe.com/v1/coupons/\${encodeURIComponent(PRO_EMAIL_CAMPAIGN_COUPON_ID)}\`;
+  let couponResponse = await fetch(couponUrl, {
+    headers: { Authorization: \`Bearer \${stripeSecret}\` },
+    signal: AbortSignal.timeout(12000),
+  });
+  let coupon = couponResponse.status === 404 ? null : await couponResponse.json().catch(() => ({}));
+  if (!couponResponse.ok && couponResponse.status !== 404) {
+    throw Object.assign(new Error(coupon?.error?.message || 'Não foi possível validar a promoção na Stripe.'), { statusCode: 502 });
+  }
+  if (coupon?.id && (
+    coupon.valid === false ||
+    Number(coupon.amount_off) !== amountOff ||
+    String(coupon.currency || '').toLowerCase() !== 'brl' ||
+    coupon.duration !== 'once'
+  )) {
+    throw Object.assign(new Error('A configuração do desconto Pro precisa ser revisada na Stripe.'), { statusCode: 409 });
+  }
+  if (!coupon?.id) {
+    const couponParams = new URLSearchParams();
+    couponParams.set('id', PRO_EMAIL_CAMPAIGN_COUPON_ID);
+    couponParams.set('duration', 'once');
+    couponParams.set('amount_off', String(amountOff));
+    couponParams.set('currency', 'brl');
+    couponParams.set('max_redemptions', '64');
+    couponParams.set('name', 'Scoutly Pro — primeiro mês R$ 9,99 + 20 créditos');
+    couponParams.set('metadata[scoutly_campaign]', PRO_EMAIL_CAMPAIGN_ID);
+    couponParams.set('metadata[target_first_month_cents]', '999');
+    couponParams.set('metadata[bonus_business_credits]', '20');
+    couponResponse = await fetch('https://api.stripe.com/v1/coupons', {
+      method: 'POST',
+      headers: { Authorization: \`Bearer \${stripeSecret}\`, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: couponParams.toString(),
+      signal: AbortSignal.timeout(12000),
+    });
+    coupon = await couponResponse.json().catch(() => ({}));
+    if (!couponResponse.ok || !coupon?.id) {
+      throw Object.assign(new Error(coupon?.error?.message || 'Não foi possível preparar o desconto Pro.'), { statusCode: 502 });
+    }
+  }
+
+  const origin = getRequestOrigin(req);
+  const params = new URLSearchParams();
+  params.set('mode', 'subscription');
+  params.set('line_items[0][price]', priceId);
+  params.set('line_items[0][quantity]', '1');
+  params.set('discounts[0][coupon]', String(coupon.id));
+  params.set('success_url', \`\${origin}/dashboard?billing=success&pro_email_offer=1&session_id={CHECKOUT_SESSION_ID}\`);
+  params.set('cancel_url', \`\${origin}/dashboard?billing=cancel&pro_email_offer=1\`);
+  params.set('client_reference_id', identity.uid);
+  params.set('metadata[firebase_uid]', identity.uid);
+  params.set('metadata[plan]', 'pro');
+  params.set('metadata[scoutly_campaign]', PRO_EMAIL_CAMPAIGN_ID);
+  params.set('metadata[scoutly_bonus_credits]', '20');
+  params.set('subscription_data[metadata][firebase_uid]', identity.uid);
+  params.set('subscription_data[metadata][plan]', 'pro');
+  params.set('subscription_data[metadata][scoutly_campaign]', PRO_EMAIL_CAMPAIGN_ID);
+  params.set('subscription_data[metadata][scoutly_bonus_credits]', '20');
+  if (existing?.provider_customer_id) params.set('customer', String(existing.provider_customer_id));
+  else if (identity.email) params.set('customer_email', identity.email);
+
+  const response = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+    method: 'POST',
+    headers: { Authorization: \`Bearer \${stripeSecret}\`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: params.toString(),
+    signal: AbortSignal.timeout(12000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data?.url) {
+    throw Object.assign(new Error(data?.error?.message || \`Stripe HTTP \${response.status}\`), { statusCode: 502 });
+  }
+  await recordProEmailCampaignEvent(identity.uid, workspaceId, 'checkout', {
+    checkout_session_id: String(data.id || ''),
+    plan: 'pro',
+    offer_price_cents: 999,
+    bonus_credits: 20,
+  });
+  return { id: data.id as string, url: data.url as string, offerPriceCents: 999, bonusCredits: 20 };
+}
 
 function getRequestOrigin(req: VercelRequest) {
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').trim();
@@ -492,6 +778,7 @@ function publicError(error: any, statusCode: number) {
     'GO_PROMO_UNAVAILABLE',
     'GO_PROMO_ALREADY_REDEEMED',
     'GO_PROMO_PRICE_INVALID',
+    'PRO_EMAIL_PROMO_LINK_REQUIRED',
     'CONTACTS_REQUIRE_PAID_PLAN',
     'AI_REQUIRES_PAID_PLAN',
     'RECOMMENDATIONS_REQUIRE_PAID_PLAN',
@@ -580,6 +867,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.error('[API /api/leads alerts-cron]:', error?.message || error);
       return res.status(500).json({ error: error?.message || 'Falha ao verificar alertas.' });
     }
+  }
+
+  if (req.method === 'GET' && String(req.query?.view || '') === 'pro-email-campaign') {
+    return handleProEmailCampaignMagicLink(req, res);
   }
 
   if (req.method === 'GET' && String(req.query?.view || '') === 'demo') {
@@ -673,7 +964,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'create-checkout') {
       const plan = String(req.body?.plan || '').toLowerCase();
       if (!['go', 'pro', 'agency'].includes(plan)) return res.status(400).json({ error: 'Plano inválido' });
-      const checkout = await createStripeCheckout(req, identity, plan as PaidPlan);
+      const usesEmailOffer = plan === 'pro' && hasValidProEmailCampaignCookie(req, identity);
+      const checkout = usesEmailOffer
+        ? await createProEmailCampaignCheckout(req, identity, workspaceId)
+        : await createStripeCheckout(req, identity, plan as PaidPlan);
       await recordBillingEvent(identity.uid, workspaceId, 'checkout_started', plan);
       return res.status(200).json(checkout);
     }
