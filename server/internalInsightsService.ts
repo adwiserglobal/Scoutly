@@ -9,6 +9,11 @@ const BILLING_EVENT_QUERIES = {
   checkoutCompleted: '__scoutly_billing_checkout_completed_v1__',
   checkoutCancelled: '__scoutly_billing_checkout_cancelled_v1__',
 } as const;
+const PRO_EMAIL_CAMPAIGN_QUERIES = {
+  clicked: '__scoutly_campaign_pro_email_click_v1__',
+  checkoutStarted: '__scoutly_campaign_pro_email_checkout_v1__',
+  purchased: '__scoutly_campaign_pro_email_paid_v1__',
+} as const;
 const PAID_PLANS = new Set(['go', 'pro', 'agency']);
 const PAID_SUBSCRIPTION_STATUSES = new Set(['active']);
 const CURRENT_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing']);
@@ -65,6 +70,19 @@ export interface InternalInsightsSnapshot {
     cancelledUsers: number;
     viewToCheckoutPct: number | null;
     checkoutToPaidPct: number | null;
+  };
+  proEmailCampaign: {
+    clickedUsers: number;
+    checkoutUsers: number;
+    paidUsers: number;
+    recipients: Array<{
+      userUid: string;
+      email: string | null;
+      displayName: string | null;
+      clickedAt: string | null;
+      checkoutAt: string | null;
+      paidAt: string | null;
+    }>;
   };
   pipeline: {
     total: number;
@@ -240,7 +258,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
   const missing: string[] = [];
 
   const specs: Array<[string, string]> = [
-    ['Usuários', 'app_users?select=firebase_uid,created_at&limit=1000'],
+    ['Usuários', 'app_users?select=firebase_uid,email,display_name,created_at&limit=1000'],
     ['Assinaturas', 'subscriptions?select=user_uid,provider,provider_customer_id,provider_subscription_id,plan,status,created_at,current_period_end,cancel_at_period_end&limit=3000'],
     ['Eventos de produto', 'recommendation_events?created_at=gte.' + since + '&select=user_uid,event_type,query,category,metadata,created_at&order=created_at.desc&limit=20000'],
     ['Aberturas de negócios', 'recent_businesses?viewed_at=gte.' + since + '&select=user_uid,viewed_at&order=viewed_at.desc&limit=20000'],
@@ -330,7 +348,8 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
   const searches = periodEvents.filter((row) =>
     row.event_type === 'search' &&
     !String(row.query || '').startsWith('__scoutly_credit_') &&
-    !String(row.query || '').startsWith('__scoutly_billing_')
+    !String(row.query || '').startsWith('__scoutly_billing_') &&
+    !String(row.query || '').startsWith('__scoutly_campaign_')
   );
   const pipelineAdds = periodEvents.filter((row) => row.event_type === 'pipeline_add');
   const favoriteAdds = periodEvents.filter((row) => row.event_type === 'favorite_add');
@@ -357,6 +376,36 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
     cancelledUsers: userSetFor(checkoutCancellations).size,
     viewToCheckoutPct: pct(userSetFor(checkoutStarts).size, userSetFor(planViews).size),
     checkoutToPaidPct: pct(userSetFor(checkoutCompletions).size, userSetFor(checkoutStarts).size),
+  };
+
+  const proCampaignEvents = periodEvents.filter((row) =>
+    Object.values(PRO_EMAIL_CAMPAIGN_QUERIES).includes(String(row.query || '') as any)
+  );
+  const proCampaignByUser = new Map<string, {
+    userUid: string; email: string | null; displayName: string | null;
+    clickedAt: string | null; checkoutAt: string | null; paidAt: string | null;
+  }>();
+  const userByUid = new Map(users.map((row) => [String(row.firebase_uid || ''), row]));
+  for (const event of proCampaignEvents) {
+    const userUid = String(event.user_uid || '');
+    if (!userUid) continue;
+    const user = userByUid.get(userUid) || {};
+    const recipient = proCampaignByUser.get(userUid) || {
+      userUid, email: user.email || null, displayName: user.display_name || null,
+      clickedAt: null, checkoutAt: null, paidAt: null,
+    };
+    if (event.query === PRO_EMAIL_CAMPAIGN_QUERIES.clicked && !recipient.clickedAt) recipient.clickedAt = event.created_at || null;
+    if (event.query === PRO_EMAIL_CAMPAIGN_QUERIES.checkoutStarted && !recipient.checkoutAt) recipient.checkoutAt = event.created_at || null;
+    if (event.query === PRO_EMAIL_CAMPAIGN_QUERIES.purchased && !recipient.paidAt) recipient.paidAt = event.created_at || null;
+    proCampaignByUser.set(userUid, recipient);
+  }
+  const proEmailCampaignRecipients = [...proCampaignByUser.values()]
+    .sort((a, b) => String(b.paidAt || b.checkoutAt || b.clickedAt || '').localeCompare(String(a.paidAt || a.checkoutAt || a.clickedAt || '')));
+  const proEmailCampaign = {
+    clickedUsers: proEmailCampaignRecipients.filter((row) => row.clickedAt).length,
+    checkoutUsers: proEmailCampaignRecipients.filter((row) => row.checkoutAt).length,
+    paidUsers: proEmailCampaignRecipients.filter((row) => row.paidAt).length,
+    recipients: proEmailCampaignRecipients,
   };
 
   const stages = ['NOVO', 'CONTATADO', 'EM_NEGOCIACAO', 'FECHADO', 'PERDIDO', 'ARQUIVADO'];
@@ -474,6 +523,7 @@ async function buildSnapshot(daysInput: unknown): Promise<Omit<InternalInsightsS
     funnel,
     plans,
     billingFunnel,
+    proEmailCampaign,
     pipeline: {
       total: leads.length,
       worked: workedLeads.length,
@@ -528,6 +578,11 @@ function compactContext(snapshot: Omit<InternalInsightsSnapshot, 'aiAnalysis'>) 
     funnel: snapshot.funnel,
     plans: snapshot.plans,
     billingFunnel: snapshot.billingFunnel,
+    proEmailCampaign: {
+      clickedUsers: snapshot.proEmailCampaign.clickedUsers,
+      checkoutUsers: snapshot.proEmailCampaign.checkoutUsers,
+      paidUsers: snapshot.proEmailCampaign.paidUsers,
+    },
     pipeline: snapshot.pipeline,
     categories: snapshot.categories,
     feedback: snapshot.feedback,
