@@ -186,10 +186,19 @@ export default function App() {
   const [isAIChatOpen, setIsAIChatOpen] = useState<boolean>(false);
 
   const [isPlansOpen, setIsPlansOpen] = useState(false);
+  const [isProEmailOfferActive, setIsProEmailOfferActive] = useState(false);
   const [serverSubscription, setServerSubscription] = useState<any>(null);
   const [billingStatus, setBillingStatus] = useState(() => getBillingStatus(user));
   const [subscriptionWelcome, setSubscriptionWelcome] = useState<ReturnType<typeof getBillingStatus> | null>(null);
   const [billingSyncError, setBillingSyncError] = useState('');
+
+  useEffect(() => {
+    const campaign = new URLSearchParams(window.location.search).get('campaign_offer');
+    if (campaign === 'pro_email_dec7_999' && user?.uid) {
+      setIsProEmailOfferActive(true);
+      setIsPlansOpen(true);
+    }
+  }, [user?.uid]);
 
   useEffect(() => {
     setRecommendationUserScope(user?.uid || null);
@@ -2287,6 +2296,7 @@ export default function App() {
       )}
 
       <PlansModal
+        proEmailCampaign={isProEmailOfferActive}
         open={isPlansOpen || billingStatus.isExpired}
         billing={billingStatus}
         forceOpen={billingStatus.isExpired}
