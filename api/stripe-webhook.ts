@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { appDataRequest, dbValue } from '../server/appDataService.js';
 import { grantGoPromoBonusCredits, grantProEmailCampaignBonusCredits } from '../server/entitlementService.js';
+import { recordReferralInvoicePaid } from '../server/referralService.js';
 import {
   normalizePaidPlan,
   retrieveStripeSubscription,
@@ -249,6 +250,9 @@ export async function POST(request: Request) {
           providerEventId: String(event.id),
         });
         customerId = stripeId(subscription?.customer) || customerId;
+        if (event.type === 'invoice.paid') {
+          await recordReferralInvoicePaid(object, subscription);
+        }
       }
     }
 
