@@ -1,16 +1,12 @@
+import { randomBytes } from 'node:crypto';
 import { appDataRequest, dbValue } from './appDataService.js';
 import { grantReferralBonusCredits } from './entitlementService.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const APP_URL = String(process.env.APP_URL || 'https://www.scoutly.pro').replace(/\/$/, '');
 
-function makeCode(uid: string) {
-  let hash = 2166136261;
-  for (const char of uid) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
-  let value = hash >>> 0;
-  let code = '';
-  for (let i = 0; i < 8; i++) { code += CODE_CHARS[value % CODE_CHARS.length]; value = Math.floor(value / CODE_CHARS.length); }
-  return code;
+function makeCode() {
+  return Array.from(randomBytes(8)).slice(0, 8).map((value) => CODE_CHARS[value % CODE_CHARS.length]).join('');
 }
 
 export async function getOrCreateReferralProfile(uid: string) {
@@ -18,7 +14,7 @@ export async function getOrCreateReferralProfile(uid: string) {
   if (existing[0]) return existing[0];
   await appDataRequest('referral_profiles?on_conflict=user_uid', {
     method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
-    body: JSON.stringify({ user_uid: uid, referral_code: makeCode(uid) }),
+    body: JSON.stringify({ user_uid: uid, referral_code: makeCode() }),
   });
   const rows = await appDataRequest<any[]>(`referral_profiles?user_uid=eq.${dbValue(uid)}&select=referral_code&limit=1`);
   if (!rows[0]) throw new Error('Não foi possível criar seu link de indicação.');
