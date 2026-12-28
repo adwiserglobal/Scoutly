@@ -64,6 +64,7 @@ export async function recordReferralInvoicePaid(invoice: any, subscription: any)
   const attribution = attributions[0];
   const invoiceId = String(invoice?.id || '');
   if (!attribution || !invoiceId || !['active','trialing'].includes(String(subscription?.status || ''))) return;
+  if (!['subscription_create', 'subscription_cycle'].includes(String(invoice?.billing_reason || ''))) return;
   const existing = await appDataRequest<any[]>(`referral_commissions?stripe_invoice_id=eq.${dbValue(invoiceId)}&select=id&limit=1`);
   const previous = await appDataRequest<any[]>(`referral_commissions?attribution_id=eq.${dbValue(attribution.id)}&select=billing_cycle&order=billing_cycle.desc&limit=1`);
   const cycle = Number(previous[0]?.billing_cycle || 0) + 1;
