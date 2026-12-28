@@ -357,7 +357,7 @@ export default function BusinessSidePanel({ business, onClose, onToggleFavorite,
       contact: {
         hasPhone: Boolean(phoneToCopy) || Boolean(business.hasProtectedPhone),
         hasWhatsApp: Boolean(verifiedWhatsapp),
-        hasEmail: Boolean(rawEmailAddress) || emailLocked || Boolean(business.hasProtectedEmail),
+        hasEmail: rawEmailAddresses.length > 0 || emailLocked || Boolean(business.hasProtectedEmail),
       },
     });
   const websiteDomain = useMemo(() => normalizeWebsiteDomain(websiteUrl), [websiteUrl]);
