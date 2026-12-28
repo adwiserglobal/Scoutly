@@ -30,6 +30,9 @@ export async function attachReferral(uid: string, rawCode: string) {
   if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) return { attributed: false, reason: 'invalid' };
   const profiles = await appDataRequest<any[]>(`referral_profiles?referral_code=eq.${dbValue(code)}&select=user_uid&limit=1`);
   const referrer = profiles[0]?.user_uid;
+  const users = await appDataRequest<any[]>(`app_users?firebase_uid=eq.${dbValue(uid)}&select=created_at&limit=1`);
+  const createdAt = users[0]?.created_at ? new Date(users[0].created_at).getTime() : 0;
+  if (!createdAt || Date.now() - createdAt > 7 * 86400000) return { attributed: false, reason: 'existing_account' };
   if (!referrer || referrer === uid) return { attributed: false, reason: 'ineligible' };
   const existing = await appDataRequest<any[]>(`referral_attributions?referred_user_uid=eq.${dbValue(uid)}&select=id&limit=1`);
   if (existing.length) return { attributed: false, reason: 'already_attributed' };
@@ -51,11 +54,12 @@ export async function getReferralDashboard(uid: string) {
 }
 
 export async function grantReferralBonusCredits(uid: string, workspaceId: string, referredUid: string, invoiceId: string) {
-  const existing = await appDataRequest<any[]>(`recommendation_events?user_uid=eq.${dbValue(uid)}&event_type=eq.search&query=eq.${dbValue(REFERRAL_BONUS_QUERY)}&select=id&limit=1`);
+  const bonusBusinessId = `__scoutly_referral_bonus__:${referredUid}`;
+  const existing = await appDataRequest<any[]>(`recommendation_events?user_uid=eq.${dbValue(uid)}&event_type=eq.search&query=eq.${dbValue(REFERRAL_BONUS_QUERY)}&business_id=eq.${dbValue(bonusBusinessId)}&select=id&limit=1`);
   if (existing.length) return false;
   await appDataRequest('recommendation_events', {
     method: 'POST', headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify({ user_uid: uid, workspace_id: workspaceId, event_type: 'search', business_id: '__scoutly_referral_bonus__', query: REFERRAL_BONUS_QUERY, metadata: { scoutly_ledger: true, kind: 'referral_bonus_grant', credits: 50, referred_user_uid: referredUid, stripe_invoice_id: invoiceId } }),
+    body: JSON.stringify({ user_uid: uid, workspace_id: workspaceId, event_type: 'search', business_id: bonusBusinessId, query: REFERRAL_BONUS_QUERY, metadata: { scoutly_ledger: true, kind: 'referral_bonus_grant', credits: 50, referred_user_uid: referredUid, stripe_invoice_id: invoiceId } }),
   });
   return true;
 }
@@ -72,14 +76,13 @@ export async function recordReferralInvoicePaid(invoice: any, subscription: any)
   const invoiceId = String(invoice?.id || '');
   if (!attribution || !invoiceId || !['active','trialing'].includes(String(subscription?.status || ''))) return;
   const existing = await appDataRequest<any[]>(`referral_commissions?stripe_invoice_id=eq.${dbValue(invoiceId)}&select=id&limit=1`);
-  if (existing.length) return;
   const previous = await appDataRequest<any[]>(`referral_commissions?attribution_id=eq.${dbValue(attribution.id)}&select=billing_cycle&order=billing_cycle.desc&limit=1`);
   const cycle = Number(previous[0]?.billing_cycle || 0) + 1;
   if (cycle > 3) return;
   const paid = Math.max(0, Number(invoice?.amount_paid || 0));
   const commission = Math.round(paid * 0.30);
   if (!paid || !commission) return;
-  await appDataRequest('referral_commissions', {
+  if (!existing.length) await appDataRequest('referral_commissions', {
     method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
     body: JSON.stringify({ attribution_id: attribution.id, referrer_user_uid: attribution.referrer_user_uid, referred_user_uid: referredUid, stripe_invoice_id: invoiceId, stripe_subscription_id: subscriptionId, billing_cycle: cycle, currency: String(invoice?.currency || 'brl'), invoice_paid_amount: paid, commission_amount: commission, status: 'pending' }),
   });
