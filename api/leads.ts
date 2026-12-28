@@ -380,10 +380,6 @@ async function createProEmailCampaignCheckout(
     throw Object.assign(new Error('A oferta do Scoutly Pro está temporariamente indisponível.'), { statusCode: 503 });
   }
 
-  const referralRows = await appDataRequest<any[]>(
-    `referral_attributions?referred_user_uid=eq.${dbValue(identity.uid)}&status=eq.pending&select=id&limit=1`
-  );
-  const hasReferral = referralRows.length > 0;
   const existingRows = await appDataRequest<any[]>(
     `subscriptions?user_uid=eq.${dbValue(identity.uid)}&select=provider_customer_id,provider_subscription_id,plan,status&limit=1`
   );
@@ -581,6 +577,10 @@ async function createStripeCheckout(
     throw Object.assign(new Error(`Preço Stripe do plano ${plan} não configurado`), { statusCode: 503 });
   }
 
+  const referralRows = await appDataRequest<any[]>(
+    `referral_attributions?referred_user_uid=eq.${dbValue(identity.uid)}&status=eq.pending&select=id&limit=1`
+  );
+  const hasReferral = referralRows.length > 0;
   const existingRows = await appDataRequest<any[]>(
     `subscriptions?user_uid=eq.${dbValue(identity.uid)}&select=provider_customer_id,provider_subscription_id,plan,status&limit=1`
   );
