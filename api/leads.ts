@@ -994,7 +994,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'create-checkout') {
       const plan = String(req.body?.plan || '').toLowerCase();
       if (!['go', 'pro', 'agency'].includes(plan)) return res.status(400).json({ error: 'Plano inválido' });
-      const usesEmailOffer = plan === 'pro' && hasValidProEmailCampaignCookie(req, identity);
+      const referralRows = await appDataRequest<any[]>(
+        `referral_attributions?referred_user_uid=eq.${dbValue(identity.uid)}&status=eq.pending&select=id&limit=1`
+      );
+      const usesEmailOffer = plan === 'pro' && !referralRows.length && hasValidProEmailCampaignCookie(req, identity);
       const checkout = usesEmailOffer
         ? await createProEmailCampaignCheckout(req, identity, workspaceId)
         : await createStripeCheckout(req, identity, plan as PaidPlan);
