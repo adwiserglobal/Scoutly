@@ -50,6 +50,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
+    const incomingCode = new URLSearchParams(window.location.search).get('ref');
+    if (incomingCode && /^[A-HJ-NP-Z2-9]{8}$/i.test(incomingCode)) {
+      localStorage.setItem('scoutly_referral_code', incomingCode.toUpperCase());
+    }
+  }, []);
+
+  useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setLoading(false);
