@@ -80,7 +80,6 @@ export async function recordReferralInvoicePaid(invoice: any, subscription: any)
       method: 'PATCH', headers: { Prefer: 'return=minimal' },
       body: JSON.stringify({ status: 'converted', first_paid_at: new Date(Number(invoice?.status_transitions?.paid_at || Date.now()/1000)*1000).toISOString(), stripe_customer_id: typeof subscription.customer === 'string' ? subscription.customer : subscription.customer?.id || null, stripe_subscription_id: subscriptionId, updated_at: new Date().toISOString() }),
     });
-    const workspaces = await appDataRequest<any[]>(`workspaces?owner_uid=eq.${dbValue(attribution.referrer_user_uid)}&select=id&limit=1`);
-    if (workspaces[0]?.id) await grantReferralBonusCredits(attribution.referrer_user_uid, workspaces[0].id, referredUid, invoiceId);
+    await grantReferralBonusCredits(attribution.referrer_user_uid, null, referredUid, invoiceId);
   }
 }
