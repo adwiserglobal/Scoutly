@@ -42,8 +42,8 @@ export async function attachReferral(uid: string, rawCode: string) {
 export async function getReferralDashboard(uid: string) {
   const profile = await getOrCreateReferralProfile(uid);
   const [attributions, commissions] = await Promise.all([
-    appDataRequest<any[]>(`referral_attributions?referrer_user_uid=eq.${dbValue(uid)}&select=id,referred_user_uid,status,first_paid_at,created_at&order=created_at.desc&limit=200`),
-    appDataRequest<any[]>(`referral_commissions?referrer_user_uid=eq.${dbValue(uid)}&select=id,referred_user_uid,billing_cycle,currency,invoice_paid_amount,commission_amount,status,created_at,paid_at&order=created_at.desc&limit=200`),
+    appDataRequest<any[]>(`referral_attributions?referrer_user_uid=eq.${dbValue(uid)}&select=id,status,first_paid_at,created_at&order=created_at.desc&limit=200`),
+    appDataRequest<any[]>(`referral_commissions?referrer_user_uid=eq.${dbValue(uid)}&select=id,billing_cycle,currency,invoice_paid_amount,commission_amount,status,created_at,paid_at&order=created_at.desc&limit=200`),
   ]);
   const totals = commissions.reduce((a: any, row: any) => { const key = row.status; a[key] = (a[key] || 0) + Number(row.commission_amount || 0); return a; }, {});
   return { code: profile.referral_code, link: `${APP_URL}/?ref=${encodeURIComponent(profile.referral_code)}`, referrals: attributions, commissions, totals };
