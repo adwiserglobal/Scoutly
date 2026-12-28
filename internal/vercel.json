@@ -7,6 +7,7 @@
     { "src": "/api/bootstrap", "dest": "/api/bootstrap.ts" },
     { "src": "/api/tickets", "dest": "/api/tickets.ts" },
     { "src": "/api/users", "dest": "/api/users.ts" },
+    { "src": "/api/referrals", "dest": "/api/referrals.ts" },
     { "src": "/api/audit", "dest": "/api/audit.ts" },
     { "src": "/(.*)", "dest": "/index.html" }
   ],

@@ -1,4 +1,4 @@
-export type InternalTab = 'dashboard' | 'insights' | 'tickets' | 'customers' | 'billing' | 'feedbacks' | 'mail' | 'audit';
+export type InternalTab = 'dashboard' | 'insights' | 'tickets' | 'customers' | 'billing' | 'referrals' | 'feedbacks' | 'mail' | 'audit';
 
 export type TicketStatus =
   | 'OPEN'

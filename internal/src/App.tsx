@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   BadgeDollarSign,
+  BadgePercent,
   Bell,
   BrainCircuit,
   CheckCircle2,
@@ -38,6 +39,7 @@ import {
 import MailView from './MailView';
 import FeedbacksView, { type FeedbackFilter } from './FeedbacksView';
 import InsightsView from './InsightsView';
+import ReferralsView from './ReferralsView';
 import type {
   BusinessFeedback,
   DashboardData,
@@ -56,6 +58,7 @@ const NAV: Array<{ id: InternalTab; label: string; icon: any }> = [
   { id: 'tickets', label: 'Suporte', icon: Headphones },
   { id: 'customers', label: 'Clientes', icon: Users },
   { id: 'billing', label: 'Billing', icon: BadgeDollarSign },
+  { id: 'referrals', label: 'Indicações', icon: BadgePercent },
   { id: 'feedbacks', label: 'Feedbacks', icon: ThumbsDown },
   { id: 'mail', label: 'E-mail', icon: Mail },
   { id: 'audit', label: 'Auditoria', icon: ShieldCheck },
@@ -822,6 +825,9 @@ export default function App() {
         />
       );
     }
+    if (tab === 'referrals') {
+      return bootstrap.staff.role === 'admin' ? <ReferralsView /> : null;
+    }
     if (tab === 'feedbacks') {
       return (
         <FeedbacksView
@@ -889,7 +895,7 @@ export default function App() {
         </div>
 
         <nav>
-          {NAV.filter(({ id }) => id !== 'insights' || bootstrap?.staff?.role === 'admin').map(({ id, label, icon: Icon }) => (
+          {NAV.filter(({ id }) => (id !== 'insights' && id !== 'referrals') || bootstrap?.staff?.role === 'admin').map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               className={tab === id ? 'active' : ''}

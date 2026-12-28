@@ -26,17 +26,23 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 async function syncAuthenticatedUser(currentUser: User) {
   try {
+    const incomingCode = new URLSearchParams(window.location.search).get('ref');
+    if (incomingCode && /^[A-HJ-NP-Z2-9]{8}$/i.test(incomingCode)) localStorage.setItem('scoutly_referral_code', incomingCode.toUpperCase());
     const token = await currentUser.getIdToken();
+    const referralCode = localStorage.getItem('scoutly_referral_code') || new URLSearchParams(window.location.search).get('ref') || '';
     const response = await fetch('/api/leads', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ action: 'sync-user' }),
+      body: JSON.stringify({ action: 'sync-user', referralCode }),
     });
+    const result = await response.json().catch(() => ({}));
     if (!response.ok) {
       console.warn('[Scoutly User Sync] Usuário autenticado, mas sincronização não foi concluída.');
+    } else if (referralCode && result?.referralResult) {
+      localStorage.removeItem('scoutly_referral_code');
     }
   } catch (error) {
     console.warn('[Scoutly User Sync] Falha não bloqueante:', error);
@@ -46,6 +52,13 @@ async function syncAuthenticatedUser(currentUser: User) {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+
+  useEffect(() => {
+    const incomingCode = new URLSearchParams(window.location.search).get('ref');
+    if (incomingCode && /^[A-HJ-NP-Z2-9]{8}$/i.test(incomingCode)) {
+      localStorage.setItem('scoutly_referral_code', incomingCode.toUpperCase());
+    }
+  }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {

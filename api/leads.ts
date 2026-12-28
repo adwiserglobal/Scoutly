@@ -14,6 +14,7 @@ import { getChestDeck, openChest } from '../server/chestService.js';
 import { getNotificationPrefs, saveNotificationPrefs } from '../server/notificationPrefsService.js';
 import { createAlert, deleteAlert, listAlerts, runAlertsCron, updateAlert } from '../server/searchAlertsService.js';
 import { assertFeatureEnabled } from '../server/accountAdminService.js';
+import { attachReferral } from '../server/referralService.js';
 import {
   acceptInvite, assertCanManageBilling, createInvite, getTeamContext, getTeamOverview, leaveTeam, previewInvite, removeMember, setMemberAdmin, renewInvite,
   revokeInvite, setExtraSeats, setPipelineMode,
@@ -576,6 +577,10 @@ async function createStripeCheckout(
     throw Object.assign(new Error(`Preço Stripe do plano ${plan} não configurado`), { statusCode: 503 });
   }
 
+  const referralRows = await appDataRequest<any[]>(
+    `referral_attributions?referred_user_uid=eq.${dbValue(identity.uid)}&status=eq.pending&select=id&limit=1`
+  );
+  const hasReferral = referralRows.length > 0;
   const existingRows = await appDataRequest<any[]>(
     `subscriptions?user_uid=eq.${dbValue(identity.uid)}&select=provider_customer_id,provider_subscription_id,plan,status&limit=1`
   );
@@ -601,7 +606,20 @@ async function createStripeCheckout(
   params.set('subscription_data[metadata][firebase_uid]', identity.uid);
   params.set('subscription_data[metadata][plan]', plan);
 
-  if (promotionCodeId) params.set('discounts[0][promotion_code]', promotionCodeId);
+  if (hasReferral) {
+    const couponId = 'scoutly_referral_20_first_month_v1';
+    const couponUrl = `https://api.stripe.com/v1/coupons/${couponId}`;
+    let couponResponse = await fetch(couponUrl, { headers: { Authorization: `Bearer ${stripeSecret}` }, signal: AbortSignal.timeout(12000) });
+    if (couponResponse.status === 404) {
+      const couponParams = new URLSearchParams({ id: couponId, percent_off: '20', duration: 'once', name: 'Scoutly Referral · 20% no primeiro mês' });
+      couponResponse = await fetch('https://api.stripe.com/v1/coupons', { method: 'POST', headers: { Authorization: `Bearer ${stripeSecret}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: couponParams.toString(), signal: AbortSignal.timeout(12000) });
+    }
+    const coupon = await couponResponse.json().catch(() => ({}));
+    if (!couponResponse.ok || !coupon?.id || Number(coupon?.percent_off) !== 20 || coupon?.duration !== 'once') throw Object.assign(new Error(coupon?.error?.message || 'O cupom de indicação da Stripe está ausente ou configurado incorretamente.'), { statusCode: 502 });
+    params.set('discounts[0][coupon]', couponId);
+    params.set('metadata[scoutly_referral]', 'true');
+    params.set('subscription_data[metadata][scoutly_referral]', 'true');
+  } else if (promotionCodeId) params.set('discounts[0][promotion_code]', promotionCodeId);
   else params.set('allow_promotion_codes', 'true');
 
   if (existing?.provider_customer_id) params.set('customer', String(existing.provider_customer_id));
@@ -912,7 +930,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const action = String(req.body?.action || '');
 
-    if (action === 'sync-user') return res.status(200).json({ success: true, user: identity, workspaceId });
+    if (action === 'sync-user') {
+      const referralCode = String(req.body?.referralCode || '').trim();
+      let referralResult: any = null;
+      if (referralCode) {
+        try { referralResult = await attachReferral(identity.uid, referralCode); }
+        catch (error: any) { console.warn('[Referral attribution]', error?.message || error); }
+      }
+      return res.status(200).json({ success: true, user: identity, workspaceId, referralResult });
+    }
 
     if (action === 'access-status') {
       return res.status(200).json({ access: await getCreditStatus(identity.uid) });
@@ -972,7 +998,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'create-checkout') {
       const plan = String(req.body?.plan || '').toLowerCase();
       if (!['go', 'pro', 'agency'].includes(plan)) return res.status(400).json({ error: 'Plano inválido' });
-      const usesEmailOffer = plan === 'pro' && hasValidProEmailCampaignCookie(req, identity);
+      const referralRows = await appDataRequest<any[]>(
+        `referral_attributions?referred_user_uid=eq.${dbValue(identity.uid)}&status=eq.pending&select=id&limit=1`
+      );
+      const usesEmailOffer = plan === 'pro' && !referralRows.length && hasValidProEmailCampaignCookie(req, identity);
       const checkout = usesEmailOffer
         ? await createProEmailCampaignCheckout(req, identity, workspaceId)
         : await createStripeCheckout(req, identity, plan as PaidPlan);
