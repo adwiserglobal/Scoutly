@@ -139,9 +139,10 @@ async function getProEmailBonusCounts(userUid: string) {
 
 /** Grants the one-time 20-credit Pro email campaign bonus after Stripe confirms payment. */
 export async function grantReferralBonusCredits(userUid: string, workspaceId: string, referredUid: string, invoiceId: string) {
-  const existing = await appDataRequest<Array<{ id: string }>>(`recommendation_events?user_uid=eq.${dbValue(userUid)}&event_type=eq.search&query=eq.${dbValue(REFERRAL_BONUS_GRANT_QUERY)}&select=id&limit=1`);
+  const businessId = `__scoutly_referral_bonus__:${referredUid}`;
+  const existing = await appDataRequest<Array<{ id: string }>>(`recommendation_events?user_uid=eq.${dbValue(userUid)}&event_type=eq.${dbValue(LEDGER_EVENT_TYPE)}&query=eq.${dbValue(REFERRAL_BONUS_GRANT_QUERY)}&business_id=eq.${dbValue(businessId)}&select=id&limit=1`);
   if (existing.length) return { granted: false, credits: REFERRAL_BONUS_CREDITS };
-  await appDataRequest('recommendation_events', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ user_uid: userUid, workspace_id: workspaceId, event_type: LEDGER_EVENT_TYPE, business_id: '__scoutly_referral_bonus__', query: REFERRAL_BONUS_GRANT_QUERY, metadata: { scoutly_ledger: true, kind: 'referral_bonus_grant', credits: REFERRAL_BONUS_CREDITS, referred_user_uid: referredUid, stripe_invoice_id: invoiceId } }) });
+  await appDataRequest('recommendation_events', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ user_uid: userUid, workspace_id: workspaceId, event_type: LEDGER_EVENT_TYPE, business_id: businessId, query: REFERRAL_BONUS_GRANT_QUERY, metadata: { scoutly_ledger: true, kind: 'referral_bonus_grant', credits: REFERRAL_BONUS_CREDITS, referred_user_uid: referredUid, stripe_invoice_id: invoiceId } }) });
   return { granted: true, credits: REFERRAL_BONUS_CREDITS };
 }
 
