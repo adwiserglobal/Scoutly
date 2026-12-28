@@ -47,6 +47,9 @@ const GO_PROMO_BONUS_USE_QUERY = '__scoutly_go_black_friday_bonus_unlock_v1__';
 const GO_PROMO_BONUS_CREDITS = 15;
 const PRO_EMAIL_BONUS_GRANT_QUERY = '__scoutly_campaign_pro_email_bonus_grant_v1__';
 const PRO_EMAIL_BONUS_USE_QUERY = '__scoutly_campaign_pro_email_bonus_use_v1__';
+const REFERRAL_BONUS_GRANT_QUERY = '__scoutly_referral_bonus_grant_v1__';
+const REFERRAL_BONUS_USE_QUERY = '__scoutly_referral_bonus_use_v1__';
+const REFERRAL_BONUS_CREDITS = 50;
 const PRO_EMAIL_BONUS_CREDITS = 20;
 const FREE_MONTHLY_CONTACT_LIMIT = 3;
 
@@ -113,6 +116,13 @@ async function getGoPromoBonusCounts(userUid: string) {
   return { granted, used: Math.min(granted, used), remaining: Math.max(0, granted - used), start, end };
 }
 
+async function getReferralBonusCounts(userUid: string) {
+  const start = new Date(0); const end = new Date('2100-01-01T00:00:00.000Z');
+  const [grants, used] = await Promise.all([listLedgerEvents(userUid, REFERRAL_BONUS_GRANT_QUERY, start, end, 5), countLedgerEvents(userUid, REFERRAL_BONUS_USE_QUERY, start, end)]);
+  const granted = grants.length > 0 ? REFERRAL_BONUS_CREDITS : 0;
+  return { granted, used: Math.min(granted, used), remaining: Math.max(0, granted - used), start, end };
+}
+
 async function getProEmailBonusCounts(userUid: string) {
   const start = new Date(0);
   const end = new Date('2100-01-01T00:00:00.000Z');
@@ -125,6 +135,13 @@ async function getProEmailBonusCounts(userUid: string) {
 }
 
 /** Grants the one-time 20-credit Pro email campaign bonus after Stripe confirms payment. */
+export async function grantReferralBonusCredits(userUid: string, workspaceId: string, referredUid: string, invoiceId: string) {
+  const existing = await appDataRequest<Array<{ id: string }>>(`recommendation_events?user_uid=eq.${dbValue(userUid)}&event_type=eq.search&query=eq.${dbValue(REFERRAL_BONUS_GRANT_QUERY)}&select=id&limit=1`);
+  if (existing.length) return { granted: false, credits: REFERRAL_BONUS_CREDITS };
+  await appDataRequest('recommendation_events', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ user_uid: userUid, workspace_id: workspaceId, event_type: LEDGER_EVENT_TYPE, business_id: '__scoutly_referral_bonus__', query: REFERRAL_BONUS_GRANT_QUERY, metadata: { scoutly_ledger: true, kind: 'referral_bonus_grant', credits: REFERRAL_BONUS_CREDITS, referred_user_uid: referredUid, stripe_invoice_id: invoiceId } }) });
+  return { granted: true, credits: REFERRAL_BONUS_CREDITS };
+}
+
 export async function grantProEmailCampaignBonusCredits(userUid: string, checkoutSessionId: string) {
   const existing = await appDataRequest<Array<{ id: string }>>(
     `recommendation_events?user_uid=eq.${dbValue(userUid)}&event_type=eq.${dbValue(LEDGER_EVENT_TYPE)}` +
@@ -314,6 +331,7 @@ async function computeCreditStatus(userUid: string): Promise<CreditStatus> {
 
   if (plan === 'pro' || plan === 'agency') {
     const promoBonus = await getProEmailBonusCounts(userUid);
+    const referralBonus = await getReferralBonusCounts(userUid);
     return {
       plan,
       isFree: false,
@@ -326,9 +344,9 @@ async function computeCreditStatus(userUid: string): Promise<CreditStatus> {
       monthlyRemaining: null,
       monthlyLimit: null,
       monthlyUsed: 0,
-      bonusGranted: promoBonus.granted,
-      bonusUsed: promoBonus.used,
-      bonusRemaining: promoBonus.remaining,
+      bonusGranted: promoBonus.granted + referralBonus.granted,
+      bonusUsed: promoBonus.used + referralBonus.used,
+      bonusRemaining: promoBonus.remaining + referralBonus.remaining,
       dailyUsed: 0,
       resetsAt: null,
       monthlyResetsAt: null,
@@ -342,16 +360,17 @@ async function computeCreditStatus(userUid: string): Promise<CreditStatus> {
 
   if (plan === 'go') {
     const month = billingPeriod || calendarMonth;
-    const [monthlyUsed, aiDailyUsed, bonus, emailBonus] = await Promise.all([
+    const [monthlyUsed, aiDailyUsed, bonus, emailBonus, referralBonus] = await Promise.all([
       countLedgerEvents(userUid, GO_CONTACT_UNLOCK_LEDGER_QUERY, month.start, month.end),
       countLedgerEvents(userUid, AI_CONVERSATION_LEDGER_QUERY, day.start, day.end),
       getGoPromoBonusCounts(userUid),
       getProEmailBonusCounts(userUid),
+      getReferralBonusCounts(userUid),
     ]);
     const monthlyBaseRemaining = Math.max(0, 80 - monthlyUsed);
-    const bonusGranted = bonus.granted + emailBonus.granted;
-    const bonusUsed = bonus.used + emailBonus.used;
-    const bonusRemaining = bonus.remaining + emailBonus.remaining;
+    const bonusGranted = bonus.granted + emailBonus.granted + referralBonus.granted;
+    const bonusUsed = bonus.used + emailBonus.used + referralBonus.used;
+    const bonusRemaining = bonus.remaining + emailBonus.remaining + referralBonus.remaining;
     const totalRemaining = monthlyBaseRemaining + bonusRemaining;
     return {
       plan,
@@ -378,11 +397,12 @@ async function computeCreditStatus(userUid: string): Promise<CreditStatus> {
     };
   }
 
-  const [monthlyUsed, emailBonus] = await Promise.all([
+  const [monthlyUsed, emailBonus, referralBonus] = await Promise.all([
     countLedgerEvents(userUid, FREE_CONTACT_UNLOCK_LEDGER_QUERY, calendarMonth.start, calendarMonth.end),
     getProEmailBonusCounts(userUid),
+    getReferralBonusCounts(userUid),
   ]);
-  const monthlyRemaining = Math.max(0, FREE_MONTHLY_CONTACT_LIMIT - monthlyUsed) + emailBonus.remaining;
+  const monthlyRemaining = Math.max(0, FREE_MONTHLY_CONTACT_LIMIT - monthlyUsed) + emailBonus.remaining + referralBonus.remaining;
 
   return {
     plan: 'free',
@@ -393,11 +413,11 @@ async function computeCreditStatus(userUid: string): Promise<CreditStatus> {
     dailyRemaining: null,
     dailyLimit: null,
     monthlyRemaining,
-    monthlyLimit: FREE_MONTHLY_CONTACT_LIMIT + emailBonus.granted,
+    monthlyLimit: FREE_MONTHLY_CONTACT_LIMIT + emailBonus.granted + referralBonus.granted,
     monthlyUsed,
-    bonusGranted: emailBonus.granted,
-    bonusUsed: emailBonus.used,
-    bonusRemaining: emailBonus.remaining,
+    bonusGranted: emailBonus.granted + referralBonus.granted,
+    bonusUsed: emailBonus.used + referralBonus.used,
+    bonusRemaining: emailBonus.remaining + referralBonus.remaining,
     dailyUsed: 0,
     resetsAt: null,
     monthlyResetsAt: calendarMonth.end.toISOString(),
@@ -443,7 +463,7 @@ export async function hasBusinessUnlockAccess(
     const bonusRows = await appDataRequest<Array<{ id: string }>>(
       `recommendation_events?user_uid=eq.${dbValue(userUid)}` +
         `&event_type=eq.${dbValue(LEDGER_EVENT_TYPE)}` +
-        `&query=in.(${dbValue(GO_PROMO_BONUS_USE_QUERY)},${dbValue(PRO_EMAIL_BONUS_USE_QUERY)})` +
+        `&query=in.(${dbValue(GO_PROMO_BONUS_USE_QUERY)},${dbValue(PRO_EMAIL_BONUS_USE_QUERY)},${dbValue(REFERRAL_BONUS_USE_QUERY)})` +
         `&business_id=eq.${dbValue(businessId)}&select=id&limit=1`
     );
     return bonusRows.length > 0;
