@@ -615,7 +615,7 @@ async function createStripeCheckout(
       couponResponse = await fetch('https://api.stripe.com/v1/coupons', { method: 'POST', headers: { Authorization: `Bearer ${stripeSecret}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: couponParams.toString(), signal: AbortSignal.timeout(12000) });
     }
     const coupon = await couponResponse.json().catch(() => ({}));
-    if (!couponResponse.ok || !coupon?.id) throw Object.assign(new Error(coupon?.error?.message || 'Não foi possível aplicar o desconto de indicação.'), { statusCode: 502 });
+    if (!couponResponse.ok || !coupon?.id || Number(coupon?.percent_off) !== 20 || coupon?.duration !== 'once') throw Object.assign(new Error(coupon?.error?.message || 'O cupom de indicação da Stripe está ausente ou configurado incorretamente.'), { statusCode: 502 });
     params.set('discounts[0][coupon]', couponId);
     params.set('metadata[scoutly_referral]', 'true');
     params.set('subscription_data[metadata][scoutly_referral]', 'true');
