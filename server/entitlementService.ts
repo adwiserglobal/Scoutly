@@ -521,14 +521,22 @@ export async function consumeBusinessCredit(
       return getCreditStatus(userUid);
     }
     const emailBonus = await getProEmailBonusCounts(userUid);
-    if (emailBonus.remaining <= 0) {
-      httpError('Você usou os 80 créditos do ciclo e todos os créditos bônus disponíveis. Faça upgrade para continuar prospectando.', 402, 'MONTHLY_CREDIT_LIMIT');
+    if (emailBonus.remaining > 0) {
+      await reserveLimitedEvent({
+        userUid, workspaceId, ledgerQuery: PRO_EMAIL_BONUS_USE_QUERY, businessId,
+        metadata: { plan: 'go', source: 'pro_email_campaign_bonus_business_open' },
+        windows: [{ start: emailBonus.start, end: emailBonus.end, limit: emailBonus.granted,
+          code: 'MONTHLY_CREDIT_LIMIT', message: 'Você usou os 20 créditos extras da campanha Pro.' }],
+      });
+      return getCreditStatus(userUid);
     }
+    const referralBonus = await getReferralBonusCounts(userUid);
+    if (referralBonus.remaining <= 0) httpError('Você usou todos os créditos disponíveis. Faça upgrade para continuar prospectando.', 402, 'MONTHLY_CREDIT_LIMIT');
     await reserveLimitedEvent({
-      userUid, workspaceId, ledgerQuery: PRO_EMAIL_BONUS_USE_QUERY, businessId,
-      metadata: { plan: 'go', source: 'pro_email_campaign_bonus_business_open' },
-      windows: [{ start: emailBonus.start, end: emailBonus.end, limit: emailBonus.granted,
-        code: 'MONTHLY_CREDIT_LIMIT', message: 'Você usou os 20 créditos extras da campanha Pro.' }],
+      userUid, workspaceId, ledgerQuery: REFERRAL_BONUS_USE_QUERY, businessId,
+      metadata: { plan: 'go', source: 'referral_bonus_business_open' },
+      windows: [{ start: referralBonus.start, end: referralBonus.end, limit: referralBonus.granted,
+        code: 'MONTHLY_CREDIT_LIMIT', message: 'Você usou os 50 créditos bônus de indicação.' }],
     });
     return getCreditStatus(userUid);
   }
@@ -544,14 +552,22 @@ export async function consumeBusinessCredit(
     return getCreditStatus(userUid);
   }
   const emailBonus = await getProEmailBonusCounts(userUid);
-  if (emailBonus.remaining <= 0) {
-    httpError('Você liberou os 3 contatos gratuitos deste mês e usou todos os créditos extras disponíveis.', 402, 'MONTHLY_CREDIT_LIMIT');
+  if (emailBonus.remaining > 0) {
+    await reserveLimitedEvent({
+      userUid, workspaceId, ledgerQuery: PRO_EMAIL_BONUS_USE_QUERY, businessId,
+      metadata: { plan: 'free', source: 'pro_email_campaign_bonus_business_open' },
+      windows: [{ start: emailBonus.start, end: emailBonus.end, limit: emailBonus.granted,
+        code: 'MONTHLY_CREDIT_LIMIT', message: 'Você usou os 20 créditos extras da campanha Pro.' }],
+    });
+    return getCreditStatus(userUid);
   }
+  const referralBonus = await getReferralBonusCounts(userUid);
+  if (referralBonus.remaining <= 0) httpError('Você liberou os 3 contatos gratuitos deste mês e usou todos os créditos extras disponíveis.', 402, 'MONTHLY_CREDIT_LIMIT');
   await reserveLimitedEvent({
-    userUid, workspaceId, ledgerQuery: PRO_EMAIL_BONUS_USE_QUERY, businessId,
-    metadata: { plan: 'free', source: 'pro_email_campaign_bonus_business_open' },
-    windows: [{ start: emailBonus.start, end: emailBonus.end, limit: emailBonus.granted,
-      code: 'MONTHLY_CREDIT_LIMIT', message: 'Você usou os 20 créditos extras da campanha Pro.' }],
+    userUid, workspaceId, ledgerQuery: REFERRAL_BONUS_USE_QUERY, businessId,
+    metadata: { plan: 'free', source: 'referral_bonus_business_open' },
+    windows: [{ start: referralBonus.start, end: referralBonus.end, limit: referralBonus.granted,
+      code: 'MONTHLY_CREDIT_LIMIT', message: 'Você usou os 50 créditos bônus de indicação.' }],
   });
   return getCreditStatus(userUid);
 }
