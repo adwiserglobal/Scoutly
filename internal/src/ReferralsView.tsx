@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { auth } from './firebase';
 
 type Row = {
-  id: string; billing_cycle: number; currency: string; invoice_paid_amount: number;
+  id: string; billing_cycle: number; currency: string; invoice_paid_amount: number; stripe_invoice_id: string; referrer_user_uid: string; referred_user_uid: string;
   commission_amount: number; status: string; created_at: string; paid_at?: string | null;
   payout_reference?: string | null; referrer?: { email?: string | null; display_name?: string | null } | null;
   referred?: { email?: string | null; display_name?: string | null } | null;
