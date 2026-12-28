@@ -1,8 +1,8 @@
 import { appDataRequest, dbValue } from './appDataService.js';
+import { grantReferralBonusCredits } from './entitlementService.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const APP_URL = String(process.env.APP_URL || 'https://www.scoutly.pro').replace(/\/$/, '');
-export const REFERRAL_BONUS_QUERY = '__scoutly_referral_bonus_grant_v1__';
 
 function makeCode(uid: string) {
   let hash = 2166136261;
@@ -51,17 +51,6 @@ export async function getReferralDashboard(uid: string) {
   ]);
   const totals = commissions.reduce((a: any, row: any) => { const key = row.status; a[key] = (a[key] || 0) + Number(row.commission_amount || 0); return a; }, {});
   return { code: profile.referral_code, link: `${APP_URL}/?ref=${encodeURIComponent(profile.referral_code)}`, referrals: attributions, commissions, totals };
-}
-
-export async function grantReferralBonusCredits(uid: string, workspaceId: string, referredUid: string, invoiceId: string) {
-  const bonusBusinessId = `__scoutly_referral_bonus__:${referredUid}`;
-  const existing = await appDataRequest<any[]>(`recommendation_events?user_uid=eq.${dbValue(uid)}&event_type=eq.search&query=eq.${dbValue(REFERRAL_BONUS_QUERY)}&business_id=eq.${dbValue(bonusBusinessId)}&select=id&limit=1`);
-  if (existing.length) return false;
-  await appDataRequest('recommendation_events', {
-    method: 'POST', headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify({ user_uid: uid, workspace_id: workspaceId, event_type: 'search', business_id: bonusBusinessId, query: REFERRAL_BONUS_QUERY, metadata: { scoutly_ledger: true, kind: 'referral_bonus_grant', credits: 50, referred_user_uid: referredUid, stripe_invoice_id: invoiceId } }),
-  });
-  return true;
 }
 
 /** Called only for invoice.paid. The invoice ID and cycle constraints make webhook retries idempotent. */
