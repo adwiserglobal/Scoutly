@@ -90,6 +90,10 @@
       "dest": "/api/pagespeed.ts?__scoutly_handler=flash-promo"
     },
     {
+      "src": "/api/referrals",
+      "dest": "/api/referrals.ts"
+    },
+    {
       "src": "/api/stripe-webhook",
       "dest": "/api/stripe-webhook.ts"
     },
