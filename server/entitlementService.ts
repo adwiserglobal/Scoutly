@@ -118,8 +118,11 @@ async function getGoPromoBonusCounts(userUid: string) {
 
 async function getReferralBonusCounts(userUid: string) {
   const start = new Date(0); const end = new Date('2100-01-01T00:00:00.000Z');
-  const [grants, used] = await Promise.all([listLedgerEvents(userUid, REFERRAL_BONUS_GRANT_QUERY, start, end, 5), countLedgerEvents(userUid, REFERRAL_BONUS_USE_QUERY, start, end)]);
-  const granted = grants.length > 0 ? REFERRAL_BONUS_CREDITS : 0;
+  const [grants, used] = await Promise.all([
+    appDataRequest<Array<{ id: string }>>(`recommendation_events?user_uid=eq.${dbValue(userUid)}&event_type=eq.${dbValue(LEDGER_EVENT_TYPE)}&query=eq.${dbValue(REFERRAL_BONUS_GRANT_QUERY)}&select=id&limit=500`),
+    countLedgerEvents(userUid, REFERRAL_BONUS_USE_QUERY, start, end),
+  ]);
+  const granted = grants.length * REFERRAL_BONUS_CREDITS;
   return { granted, used: Math.min(granted, used), remaining: Math.max(0, granted - used), start, end };
 }
 
