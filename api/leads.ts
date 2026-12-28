@@ -932,8 +932,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (action === 'sync-user') {
       const referralCode = String(req.body?.referralCode || '').trim();
-      if (referralCode) await attachReferral(identity.uid, referralCode).catch((error: any) => console.warn('[Referral attribution]', error?.message || error));
-      return res.status(200).json({ success: true, user: identity, workspaceId });
+      let referralResult: any = null;
+      if (referralCode) {
+        try { referralResult = await attachReferral(identity.uid, referralCode); }
+        catch (error: any) { console.warn('[Referral attribution]', error?.message || error); }
+      }
+      return res.status(200).json({ success: true, user: identity, workspaceId, referralResult });
     }
 
     if (action === 'access-status') {
