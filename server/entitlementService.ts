@@ -138,7 +138,7 @@ async function getProEmailBonusCounts(userUid: string) {
 }
 
 /** Grants the one-time 20-credit Pro email campaign bonus after Stripe confirms payment. */
-export async function grantReferralBonusCredits(userUid: string, workspaceId: string, referredUid: string, invoiceId: string) {
+export async function grantReferralBonusCredits(userUid: string, workspaceId: string | null, referredUid: string, invoiceId: string) {
   const businessId = `__scoutly_referral_bonus__:${referredUid}`;
   const existing = await appDataRequest<Array<{ id: string }>>(`recommendation_events?user_uid=eq.${dbValue(userUid)}&event_type=eq.${dbValue(LEDGER_EVENT_TYPE)}&query=eq.${dbValue(REFERRAL_BONUS_GRANT_QUERY)}&business_id=eq.${dbValue(businessId)}&select=id&limit=1`);
   if (existing.length) return { granted: false, credits: REFERRAL_BONUS_CREDITS };
